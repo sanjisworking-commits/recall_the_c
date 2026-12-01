@@ -281,7 +281,10 @@ from datetime import timedelta  # noqa: E402
 
 from constitution_memorizer.subscriptions import repository as _subscription_repository  # noqa: E402
 from constitution_memorizer.subscriptions.charge_postgres import PostgresChargeRepository  # noqa: E402
-from constitution_memorizer.subscriptions.errors import WebhookClaimLost  # noqa: E402
+from constitution_memorizer.subscriptions.errors import (  # noqa: E402
+    SubscriptionNetworkError,
+    WebhookClaimLost,
+)
 from constitution_memorizer.subscriptions.repository import ReconciliationBusy  # noqa: E402
 from constitution_memorizer.subscriptions.webhooks import (  # noqa: E402
     ERROR_NO_REPLAY_REFERENCE,
@@ -437,12 +440,27 @@ def test_rb1a_crash_is_recovered_by_the_reclaim_pass_alone(pool, clean_rb1a):
     assert subs.get_current_subscription(USER).billing_period_end == _ts(OCT)
     assert processor.reclaim_abandoned().completed == 0  # inside the lease
 
+    # The provider is unreachable at the first reclaim: the claim is kept, the
+    # event is not marked failed, and the next pass comes a lease later.
+    _age_pg(pool, "pgb_lost")
+    fake.fetch_error = SubscriptionNetworkError("down")
+    put_off = processor.reclaim_abandoned()
+    assert (put_off.deferred, put_off.problem) == (1, 0)
+    kept = events.get_event_by_provider_event_id("pgb_lost")
+    assert (kept.processing_status, kept.attempt_count, kept.last_error_code) == (
+        "processing", 2, "provider",
+    )
+    assert processor.reclaim_abandoned().examined == 0
+    fake.fetch_error = None
+
     _age_pg(pool, "pgb_lost")
     summary = processor.reclaim_abandoned()
 
     assert summary.completed >= 1
     done = events.get_event_by_provider_event_id("pgb_lost")
-    assert (done.processing_status, done.attempt_count) == ("processed", 2)
+    assert (done.processing_status, done.attempt_count, done.last_error_code) == (
+        "processed", 3, None,
+    )
     assert subs.get_current_subscription(USER).billing_period_end == _ts(NOV)
     charge = charges.get_charge_by_payment_id("pgb_pay_1")
     assert charge is not None and charge.user_subscription_id == row.id

@@ -449,9 +449,13 @@ def test_the_attempt_limit_leaves_a_problem_event_and_stops_retrying():
     assert "evt_stuck" in {e.provider_event_id for e in events.list_recent_problem_events()}
 
 
-def test_a_provider_failure_during_reclaim_leaves_a_failed_event():
+def test_a_provider_failure_during_reclaim_is_retried_by_a_later_pass():
+    """A reclaim has no delivery to fall back on. If the provider cannot be
+    reached it keeps its claim — the event is not marked failed — and a later
+    pass completes it once the provider is back."""
+
     processor, fake, subs, events, _service = _processor()
-    _seed_active(subs)
+    row = _seed_active(subs)
     _renewed(fake)
     _crash_in_delivery(processor, fake, _charged_payload(), "evt_down", at="fetch_error")
     _age(subs.conn, "evt_down")
@@ -459,13 +463,75 @@ def test_a_provider_failure_during_reclaim_leaves_a_failed_event():
 
     summary = processor.reclaim_abandoned()
 
-    assert (summary.examined, summary.problem) == (1, 1)
-    left = _event(events, "evt_down")
-    assert (left.processing_status, left.last_error_code) == ("failed", "provider")
+    assert (summary.examined, summary.deferred, summary.problem) == (1, 1, 0)
+    kept = _event(events, "evt_down")
+    assert (kept.processing_status, kept.attempt_count) == ("processing", 2)
+    assert kept.last_error_code == "provider"  # why it was put off, visible on the row
     assert subs.get_current_subscription(USER).billing_period_end == _ts(OCT)  # untouched
-    # The provider's own retry of the delivery completes it once it is back.
+    assert "evt_down" not in {e.provider_event_id for e in events.list_recent_problem_events()}
+    # Putting it off restarted the lease: the next attempt is not immediate.
+    assert processor.reclaim_abandoned().examined == 0
+
     fake.fetch_error = None
-    assert _deliver_payload(processor, _charged_payload(), "evt_down").processing_status == "processed"
+    _age(subs.conn, "evt_down")
+    assert processor.reclaim_abandoned().completed == 1
+    done = _event(events, "evt_down")
+    assert (done.processing_status, done.last_error_code) == ("processed", None)
+    assert subs.get_current_subscription(USER).billing_period_end == _ts(NOV)
+    assert len(SqliteChargeRepository(subs.conn).list_charges_for_subscription(row.id)) == 1
+
+
+def test_failed_reclaims_are_bounded_and_end_as_a_problem_event():
+    """The provider stays down. The event is tried once per pass, each a lease
+    apart, until the fixed number of attempts is used up; then it is left as a
+    problem event and no further pass touches it."""
+
+    processor, fake, subs, events, _service = _processor()
+    _seed_active(subs)
+    _renewed(fake)
+    _crash_in_delivery(processor, fake, _charged_payload(), "evt_never", at="fetch_error")
+    fake.fetch_error = SubscriptionNetworkError("down")
+    fetches = len(fake.fetches)
+    outcomes = []
+    for _ in range(EVENT_MAX_ATTEMPTS + 3):
+        _age(subs.conn, "evt_never")
+        summary = processor.reclaim_abandoned()
+        outcomes.append((summary.examined, summary.deferred, summary.problem))
+
+    retries = EVENT_MAX_ATTEMPTS - 1  # the first delivery used one attempt
+    assert outcomes[:retries] == [(1, 1, 0)] * retries
+    assert outcomes[retries] == (1, 0, 1)
+    assert outcomes[retries + 1 :] == [(0, 0, 0)] * 3  # not retried for ever
+    assert len(fake.fetches) == fetches + retries
+    final = _event(events, "evt_never")
+    assert (final.processing_status, final.last_error_code) == ("failed", ERROR_ABANDONED)
+    assert "evt_never" in {e.provider_event_id for e in events.list_recent_problem_events()}
+    # Still open to the provider's own redelivery.
+    fake.fetch_error = None
+    assert _deliver_payload(processor, _charged_payload(), "evt_never").processing_status == "processed"
+
+
+def test_an_unexpected_error_during_reclaim_is_put_off_not_lost():
+    processor, fake, subs, events, _service = _processor()
+    row = _seed_active(subs)
+    _renewed(fake)
+    _crash_in_delivery(processor, fake, _charged_payload(), "evt_bug", at="fetch_error")
+    _age(subs.conn, "evt_bug")
+    real_fetch_payment = fake.fetch_payment
+
+    def broken(_payment_id):
+        raise RuntimeError("connection pool timed out")
+
+    fake.fetch_payment = broken
+    summary = processor.reclaim_abandoned()
+    assert (summary.deferred, summary.problem) == (1, 0)
+    kept = _event(events, "evt_bug")
+    assert (kept.processing_status, kept.last_error_code) == ("processing", "persist")
+
+    fake.fetch_payment = real_fetch_payment
+    _age(subs.conn, "evt_bug")
+    assert processor.reclaim_abandoned().completed == 1
+    assert len(SqliteChargeRepository(subs.conn).list_charges_for_subscription(row.id)) == 1
 
 
 def test_reclaim_defers_while_the_subscription_is_being_reconciled(monkeypatch):
@@ -484,7 +550,7 @@ def test_reclaim_defers_while_the_subscription_is_being_reconciled(monkeypatch):
     assert (summary.examined, summary.deferred, summary.problem) == (1, 1, 0)
     kept = _event(events, "evt_busy")
     assert kept.processing_status == "processing"  # not a failure: taken up again later
-    assert kept.attempt_count == 2
+    assert (kept.attempt_count, kept.last_error_code) == (2, "busy")
     assert processor.reclaim_abandoned().examined == 0  # its new claim is fresh
     _age(subs.conn, "evt_busy")
     assert processor.reclaim_abandoned().completed == 1
