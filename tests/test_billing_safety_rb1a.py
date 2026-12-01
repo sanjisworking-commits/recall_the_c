@@ -868,6 +868,60 @@ def test_any_authentic_delivery_triggers_a_bounded_reclaim_after_its_response(tm
     assert OPPORTUNISTIC_RECLAIM_LIMIT <= 5  # it stays a small pass
 
 
+class _ThreadRecorder:
+    """Stands in for the processor: answers a delivery and records on which
+    thread the delivery and the reclaim pass each ran."""
+
+    def __init__(self) -> None:
+        self.delivery_thread: int | None = None
+        self.reclaim_thread: int | None = None
+        self.limits: list[int] = []
+
+    def process_delivery(self, _raw, _signature, _event_id):
+        from constitution_memorizer.subscriptions.webhooks import WebhookDeliveryResult
+
+        self.delivery_thread = threading.get_ident()
+        return WebhookDeliveryResult(200, processing_status="ignored", owned=True)
+
+    def reclaim_abandoned(self, *, limit):
+        self.reclaim_thread = threading.get_ident()
+        self.limits.append(limit)
+
+
+def test_the_after_delivery_pass_never_uses_the_shared_sqlite_connection_from_a_second_thread(
+    tmp_path: Path,
+):
+    """Local SQLite is one connection for the whole process. The pass after a
+    delivery runs on the same thread as the handlers, never beside them."""
+
+    client, _fake, app = _http_client(tmp_path)
+    assert app.state.db_pool is None  # the local store
+    recorder = _ThreadRecorder()
+    app.state.webhook_processor = recorder
+
+    assert _post_webhook(client, b"{}", event_id="evt_any").status_code == 200
+
+    assert recorder.limits == [OPPORTUNISTIC_RECLAIM_LIMIT]
+    assert recorder.reclaim_thread == recorder.delivery_thread
+
+
+def test_the_after_delivery_pass_runs_off_the_request_path_when_hosted(tmp_path: Path):
+    """With a Postgres pool every repository call takes its own connection, so
+    the pass runs on a worker thread and a slow provider cannot hold up other
+    requests."""
+
+    client, _fake, app = _http_client(tmp_path)
+    recorder = _ThreadRecorder()
+    app.state.webhook_processor = recorder
+    app.state.db_pool = _FakePool()
+
+    assert _post_webhook(client, b"{}", event_id="evt_any").status_code == 200
+
+    assert recorder.limits == [OPPORTUNISTIC_RECLAIM_LIMIT]
+    assert recorder.reclaim_thread is not None
+    assert recorder.reclaim_thread != recorder.delivery_thread
+
+
 def test_the_reclaim_command_uses_the_applications_wiring(tmp_path: Path):
     client, fake, app = _http_client(tmp_path)
     _plant_abandoned_charge(app, fake)
