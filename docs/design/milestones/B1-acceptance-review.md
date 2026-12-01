@@ -55,7 +55,7 @@ CI has no Postgres service: the integration modules run only locally. Under `mon
 **Activation blockers** — `choices` must not be switched on while any stands:
 
 - **H2**: paid → Free selection missing (the unbuilt half of 5-4).
-- **H3**: under `choices` only an account with *no* subscription row is Free, so a checkout that was started and abandoned removes the Free Playground. The row never expires (`M8-Rb-plan.md` F4).
+- **H3**: under `choices` only an account with *no* subscription row is Free, so a checkout that was started and abandoned removes the Free Playground. The row has no practical automatic expiry (`M8-Rb-plan.md` F4).
 - **5-6b** (deferred by the owner), **5-20** and **5-13** (unresolved): B1 isolates them — every interrupted or ended subscription keeps its previous disposition; there is no operational write guard (B1-F20) and no billing containment (B1-F21).
 
 **Findings from the M8-Rb inspection that concern code B1 touched or relied on** (none is a regression introduced by B1):
