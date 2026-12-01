@@ -613,7 +613,7 @@ def test_postgres_rollover_locks_period_row():
 def test_alembic_head_unchanged():
     cfg = Config(str(ROOT / "alembic.ini"))
     # B1 (2026-11-03): 0028 adds the permanent-choice ledger; 0024–0027 unchanged.
-    assert ScriptDirectory.from_config(cfg).get_heads() == ["20261103_0028"]
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["20261202_0029"]  # Rb-1a (2026-12-02): 0029 adds two nullable columns to the webhook event table; 0028 (B1's ledger) and earlier revisions unchanged.
 
 
 def _mu_settings() -> MultiUserSettings:

@@ -519,7 +519,7 @@ def test_alembic_head_and_rls():
     heads = ScriptDirectory.from_config(cfg).get_heads()
     # B1 (2026-11-03): the permanent-choice ledger migration 0028 revises 0027
     # additively; the roster tables of 0024 are unchanged.
-    assert heads == ["20261103_0028"]
+    assert heads == ["20261202_0029"]  # Rb-1a (2026-12-02): 0029 adds two nullable columns to the webhook event table; 0028 (B1's ledger) and earlier revisions unchanged.
     assert ScriptDirectory.from_config(cfg).get_revision("20261103_0028").down_revision == "20260927_0027"
     text = (
         ROOT / "alembic" / "versions" / "20260917_0024_playground_roster.py"

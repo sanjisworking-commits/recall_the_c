@@ -657,7 +657,9 @@ def test_alembic_chain_head_is_the_ledger_and_downgrade_is_refused():
     config.set_main_option("script_location", str(ROOT / "alembic"))
     script = ScriptDirectory.from_config(config)
     heads = script.get_heads()
-    assert heads == ["20261103_0028"], heads
+    # Rb-1a (2026-12-02): 0029 follows the ledger; the ledger revision itself is unchanged.
+    assert heads == ["20261202_0029"], heads
+    assert script.get_revision("20261202_0029").down_revision == "20261103_0028"
     revision = script.get_revision("20261103_0028")
     assert revision.down_revision == "20260927_0027"
     path = ROOT / "alembic" / "versions" / "20261103_0028_playground_choice.py"
