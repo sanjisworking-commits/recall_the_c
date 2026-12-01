@@ -39,6 +39,7 @@ from constitution_memorizer.subscriptions.errors import (
     SubscriptionProviderError,
     SubscriptionStateError,
 )
+from constitution_memorizer.subscriptions.repository import ReconciliationBusy
 from constitution_memorizer.web.entitlements import (
     PREVIEW_COOKIE,
     PREVIEW_STATES,
@@ -654,6 +655,16 @@ def create_admin_router(templates: Jinja2Templates) -> APIRouter:
             notice = (
                 "Cannot reconcile this subscription (missing provider id or "
                 "unmapped provider status). Local state was not changed."
+            )
+            return RedirectResponse(
+                url=f"/admin/users/{user_id}?notice={notice}", status_code=303
+            )
+        except ReconciliationBusy:
+            # Rb-1a (plan F9): the subscription is being reconciled by a
+            # provider event right now. A message, not a 500; nothing written.
+            notice = (
+                "This subscription is being reconciled right now. Local state "
+                "was not changed. Try again in a moment."
             )
             return RedirectResponse(
                 url=f"/admin/users/{user_id}?notice={notice}", status_code=303

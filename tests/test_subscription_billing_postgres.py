@@ -272,3 +272,414 @@ def test_b02_webhook_and_admin_reconcile_finish_with_a_two_connection_pool(pool,
         assert int(row[0]) == 0
     finally:
         small.close()
+
+
+# --------------------------------------------------------------------------- #
+# M8-Rb batch Rb-1a (plan R14, M-9) on real Postgres
+# --------------------------------------------------------------------------- #
+from datetime import timedelta  # noqa: E402
+
+from constitution_memorizer.subscriptions import repository as _subscription_repository  # noqa: E402
+from constitution_memorizer.subscriptions.charge_postgres import PostgresChargeRepository  # noqa: E402
+from constitution_memorizer.subscriptions.errors import (  # noqa: E402
+    SubscriptionNetworkError,
+    WebhookClaimLost,
+)
+from constitution_memorizer.subscriptions.repository import ReconciliationBusy  # noqa: E402
+from constitution_memorizer.subscriptions.webhooks import (  # noqa: E402
+    ERROR_NO_REPLAY_REFERENCE,
+    EVENT_CLAIM_LEASE,
+)
+from tests.test_subscription_webhooks import (  # noqa: E402
+    _charged_payload,
+    _invoice,
+    _payment,
+)
+
+
+class _Crash(BaseException):
+    """The process died here. Nothing in the application catches this."""
+
+
+class _BillingProvider(FakeProvider):
+    def __init__(self) -> None:
+        super().__init__()
+        self.cancels: list[str] = []
+        self.updates: list[str] = []
+
+    def verify_checkout_signature(self, *, payment_id, subscription_id, signature) -> bool:
+        return signature == "sig-ok"
+
+    def cancel_subscription(self, subscription_id, *, cancel_at_cycle_end=True):
+        self.cancels.append(subscription_id)
+        return _sub(subscription_id, self.plan_id, "active")
+
+    def update_subscription_plan(self, subscription_id, *, plan_id, schedule_change_at):
+        self.updates.append(plan_id)
+        return _sub(subscription_id, plan_id, "active")
+
+
+@pytest.fixture()
+def clean_rb1a(pool, clean):
+    with pool.connection() as conn:
+        conn.execute("DELETE FROM subscription_charge WHERE provider_payment_id LIKE 'pgb_%%'")
+        conn.commit()
+    return clean
+
+
+def _full_processor(pool, fake):
+    subs = PostgresSubscriptionRepository(pool)
+    events = PostgresWebhookEventRepository(pool)
+    charges = PostgresChargeRepository(pool)
+    service = SubscriptionService(subs, fake, PLAN_IDS, public_key_id=KEY_ID)
+    processor = WebhookProcessor(
+        events=events,
+        subscriptions=subs,
+        service=service,
+        secrets=WebhookSecrets(current=WHSEC, previous=None),
+        charges=charges,
+    )
+    return processor, events, charges
+
+
+def _age_pg(pool, event_id: str) -> None:
+    with pool.connection() as conn:
+        conn.execute(
+            "UPDATE subscription_webhook_event SET updated_at = now() - %s "
+            "WHERE provider_event_id = %s",
+            (EVENT_CLAIM_LEASE + timedelta(minutes=5), event_id),
+        )
+        conn.commit()
+
+
+def _seed_pg(subs, sub_id: str, *, status: str = "active"):
+    return subs.create_subscription_record(
+        USER, tier="plus", status=status, provider_subscription_id=sub_id,
+        provider_plan_id="plan_plus", provider_customer_id="cust_1",
+        billing_period_start=_ts(SEP), billing_period_end=_ts(OCT),
+    )
+
+
+def _abandon_charge(pool, fake, sub_id: str, event_id: str, payment_id: str):
+    """A ``charged`` delivery whose handler dies inside its first provider call."""
+
+    processor, events, charges = _full_processor(pool, fake)
+    fake.status = "active"
+    fake.current_start, fake.current_end = OCT, NOV
+    fake.payments[payment_id] = _payment(payment_id, invoice_id=f"inv_{payment_id}")
+    fake.invoices[f"inv_{payment_id}"] = _invoice(
+        f"inv_{payment_id}", sub_id=sub_id, payment_id=payment_id, start=OCT, end=NOV
+    )
+    raw = _raw(_charged_payload(payment_id=payment_id, invoice_id=f"inv_{payment_id}", sub_id=sub_id))
+    fake.fetch_error = _Crash()
+    with pytest.raises(_Crash):
+        processor.process_delivery(raw, _sign_body(raw, WHSEC), event_id)
+    fake.fetch_error = None
+    return processor, events, charges, raw
+
+
+def test_rb1a_migration_0029_columns_exist_and_keep_the_identifiers(pool, clean_rb1a):
+    events = PostgresWebhookEventRepository(pool)
+    assert events.has_reference_columns() is True
+    event, owned = events.reserve_event(
+        provider_event_id="pgb_refs",
+        event_name="subscription.charged",
+        payload_sha256="aa",
+        provider_subscription_id="sub_pg_refs",
+        provider_payment_id="pgb_pay_refs",
+    )
+    assert owned is True
+    assert (event.provider_payment_id, event.provider_dispute_id) == ("pgb_pay_refs", None)
+    with pool.connection() as conn:
+        nullable = conn.execute(
+            "SELECT column_name, is_nullable, data_type FROM information_schema.columns "
+            "WHERE table_name = 'subscription_webhook_event' "
+            "AND column_name IN ('provider_payment_id', 'provider_dispute_id') ORDER BY 1"
+        ).fetchall()
+    assert [tuple(row) for row in nullable] == [
+        ("provider_dispute_id", "YES", "text"),
+        ("provider_payment_id", "YES", "text"),
+    ]
+
+
+def test_rb1a_claim_is_one_compare_and_set_and_outcomes_need_the_claim(pool, clean_rb1a):
+    events = PostgresWebhookEventRepository(pool)
+    first, _ = events.reserve_event(
+        provider_event_id="pgb_cas", event_name="subscription.charged", payload_sha256="aa"
+    )
+    assert events.list_stale_processing(stale_before=first.updated_at - timedelta(seconds=1)) == []
+    _age_pg(pool, "pgb_cas")
+    listed = events.list_stale_processing(
+        stale_before=datetime.now(timezone.utc) - EVENT_CLAIM_LEASE
+    )
+    assert [e.provider_event_id for e in listed if e.provider_event_id == "pgb_cas"] == ["pgb_cas"]
+
+    winner = events.claim_stale(first.id, expected_attempt=1)
+    loser = events.claim_stale(first.id, expected_attempt=1)
+    assert winner is not None and winner.attempt_count == 2
+    assert loser is None
+
+    with pytest.raises(WebhookClaimLost):
+        events.mark_event_status(first.id, "failed", error_code="internal", expected_attempt=1)
+    assert events.get_event_by_provider_event_id("pgb_cas").processing_status == "processing"
+    events.mark_event_status(first.id, "processed", expected_attempt=2)
+    with pytest.raises(WebhookClaimLost):
+        events.mark_event_status(first.id, "failed", expected_attempt=2)
+    assert events.get_event_by_provider_event_id("pgb_cas").processing_status == "processed"
+    assert events.claim_stale(first.id, expected_attempt=2) is None
+
+
+def test_rb1a_crash_is_recovered_by_the_reclaim_pass_alone(pool, clean_rb1a):
+    subs = clean_rb1a
+    row = _seed_pg(subs, "sub_pg_r1")
+    fake = FakeProvider()
+    processor, events, charges, _raw_body = _abandon_charge(
+        pool, fake, "sub_pg_r1", "pgb_lost", "pgb_pay_1"
+    )
+    assert events.get_event_by_provider_event_id("pgb_lost").processing_status == "processing"
+    assert subs.get_current_subscription(USER).billing_period_end == _ts(OCT)
+    assert processor.reclaim_abandoned().completed == 0  # inside the lease
+
+    # The provider is unreachable at the first reclaim: the claim is kept, the
+    # event is not marked failed, and the next pass comes a lease later.
+    _age_pg(pool, "pgb_lost")
+    fake.fetch_error = SubscriptionNetworkError("down")
+    put_off = processor.reclaim_abandoned()
+    assert (put_off.deferred, put_off.problem) == (1, 0)
+    kept = events.get_event_by_provider_event_id("pgb_lost")
+    assert (kept.processing_status, kept.attempt_count, kept.last_error_code) == (
+        "processing", 2, "provider",
+    )
+    assert processor.reclaim_abandoned().examined == 0
+    fake.fetch_error = None
+
+    _age_pg(pool, "pgb_lost")
+    summary = processor.reclaim_abandoned()
+
+    assert summary.completed >= 1
+    done = events.get_event_by_provider_event_id("pgb_lost")
+    assert (done.processing_status, done.attempt_count, done.last_error_code) == (
+        "processed", 3, None,
+    )
+    assert subs.get_current_subscription(USER).billing_period_end == _ts(NOV)
+    charge = charges.get_charge_by_payment_id("pgb_pay_1")
+    assert charge is not None and charge.user_subscription_id == row.id
+    assert (charge.billing_period_start, charge.billing_period_end) == (_ts(OCT), _ts(NOV))
+    with pool.connection() as conn:
+        held = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 872013"
+        ).fetchone()
+    assert int(held[0]) == 0
+
+
+def test_rb1a_two_reclaim_passes_at_once_process_the_event_exactly_once(pool, clean_rb1a):
+    subs = clean_rb1a
+    row = _seed_pg(subs, "sub_pg_r2")
+    fake = FakeProvider()
+    _abandon_charge(pool, fake, "sub_pg_r2", "pgb_race", "pgb_pay_2")
+    _age_pg(pool, "pgb_race")
+    fetches_before = len(fake.fetches)
+    both_have_listed = threading.Barrier(2, timeout=5)
+    outcomes: list = []
+    errors: list[str] = []
+
+    def worker():
+        try:
+            processor, events, _charges = _full_processor(pool, fake)
+            real_list = events.list_stale_processing
+
+            def listed(**kwargs):
+                rows = [e for e in real_list(**kwargs) if e.provider_event_id == "pgb_race"]
+                both_have_listed.wait()
+                return rows
+
+            events.list_stale_processing = listed
+            outcomes.append(processor.reclaim_abandoned())
+        except Exception as exc:  # noqa: BLE001
+            errors.append(repr(exc))
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+        assert not thread.is_alive()
+
+    assert errors == [], errors
+    assert sorted((o.completed, o.lost) for o in outcomes) == [(0, 1), (1, 0)]
+    assert len(fake.fetches) == fetches_before + 1
+    assert fake.payment_fetches == ["pgb_pay_2"]
+    events = PostgresWebhookEventRepository(pool)
+    done = events.get_event_by_provider_event_id("pgb_race")
+    assert (done.processing_status, done.attempt_count) == ("processed", 2)
+    with pool.connection() as conn:
+        count = conn.execute(
+            "SELECT count(*) FROM subscription_charge WHERE user_subscription_id = %s", (row.id,)
+        ).fetchone()
+    assert int(count[0]) == 1
+
+
+def test_rb1a_a_database_before_0029_keeps_working_without_the_references(pool, clean_rb1a):
+    """Nothing applies migrations on deploy. With the two columns absent the
+    application must run as before: events are reserved and processed, and an
+    abandoned ``charged`` event is left as a problem event, never marked done."""
+
+    subs = clean_rb1a
+    _seed_pg(subs, "sub_pg_old_schema")
+    with pool.connection() as conn:
+        conn.execute("ALTER TABLE subscription_webhook_event DROP COLUMN provider_payment_id")
+        conn.execute("ALTER TABLE subscription_webhook_event DROP COLUMN provider_dispute_id")
+        conn.commit()
+    try:
+        fake = FakeProvider()
+        processor, events, charges, raw = _abandon_charge(
+            pool, fake, "sub_pg_old_schema", "pgb_old_schema", "pgb_pay_3"
+        )
+        assert events.has_reference_columns() is False
+        stored = events.get_event_by_provider_event_id("pgb_old_schema")
+        assert (stored.processing_status, stored.provider_payment_id) == ("processing", None)
+
+        _age_pg(pool, "pgb_old_schema")
+        summary = processor.reclaim_abandoned()
+
+        assert summary.problem >= 1
+        left = events.get_event_by_provider_event_id("pgb_old_schema")
+        assert (left.processing_status, left.last_error_code) == ("failed", ERROR_NO_REPLAY_REFERENCE)
+        assert subs.get_current_subscription(USER).billing_period_end == _ts(NOV)  # reconciled
+        assert charges.get_charge_by_payment_id("pgb_pay_3") is None
+        # The provider's redelivery carries the payment and completes it.
+        again = processor.process_delivery(raw, _sign_body(raw, WHSEC), "pgb_old_schema")
+        assert (again.status_code, again.processing_status) == (200, "processed")
+        assert charges.get_charge_by_payment_id("pgb_pay_3") is not None
+    finally:
+        with pool.connection() as conn:
+            conn.execute(
+                "ALTER TABLE subscription_webhook_event "
+                "ADD COLUMN IF NOT EXISTS provider_payment_id TEXT"
+            )
+            conn.execute(
+                "ALTER TABLE subscription_webhook_event "
+                "ADD COLUMN IF NOT EXISTS provider_dispute_id TEXT"
+            )
+            conn.commit()
+
+
+def test_rb1a_billing_actions_run_under_the_lock_on_a_one_connection_pool(pool, clean_rb1a):
+    """M-9. Cancel, plan change and checkout completion hold the advisory lock
+    and do all their reads and writes on the lock's own connection: with a
+    pool of exactly one connection a second checkout would never return."""
+
+    from psycopg_pool import ConnectionPool
+
+    seed = clean_rb1a
+    row = _seed_pg(seed, "sub_pg_one")
+    single = ConnectionPool(conninfo=PG_URL, min_size=1, max_size=1, open=True, timeout=3.0)
+    try:
+        subs = PostgresSubscriptionRepository(single)
+        fake = _BillingProvider()
+        fake.status = "active"
+        service = SubscriptionService(subs, fake, PLAN_IDS, public_key_id=KEY_ID)
+
+        upgraded = service.change_plan(USER, "pro")
+        assert (upgraded.tier, fake.updates) == ("pro", ["plan_pro"])
+        cancelled = service.cancel_at_cycle_end(USER)
+        assert cancelled.cancel_at_period_end is True and fake.cancels == ["sub_pg_one"]
+        completed = service.complete_checkout(
+            USER,
+            razorpay_payment_id="pgb_pay_one",
+            razorpay_subscription_id="sub_pg_one",
+            razorpay_signature="sig-ok",
+        )
+        assert completed.id == row.id
+        assert completed.provider_metadata.get("verified_payment_id") == "pgb_pay_one"
+        with single.connection() as conn:
+            held = conn.execute(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 872013"
+            ).fetchone()
+        assert int(held[0]) == 0
+    finally:
+        single.close()
+
+
+def test_rb1a_a_billing_action_is_refused_while_the_subscription_is_being_reconciled(
+    pool, clean_rb1a, monkeypatch
+):
+    subs = clean_rb1a
+    _seed_pg(subs, "sub_pg_busy")
+    fake = _BillingProvider()
+    service = SubscriptionService(subs, fake, PLAN_IDS, public_key_id=KEY_ID)
+    holder = PostgresSubscriptionRepository(pool)
+    entered, release = threading.Event(), threading.Event()
+
+    def hold():
+        with holder.serialize_subscription("sub_pg_busy"):
+            entered.set()
+            release.wait(timeout=10)
+
+    thread = threading.Thread(target=hold)
+    thread.start()
+    try:
+        assert entered.wait(timeout=5)
+        monkeypatch.setattr(_subscription_repository, "RECONCILE_LOCK_TIMEOUT_SECONDS", 0.2)
+        monkeypatch.setattr(
+            "constitution_memorizer.subscriptions.postgres.RECONCILE_LOCK_TIMEOUT_SECONDS", 0.2
+        )
+        before = subs.get_current_subscription(USER)
+        for action in (
+            lambda: service.cancel_at_cycle_end(USER),
+            lambda: service.change_plan(USER, "pro"),
+        ):
+            with pytest.raises(ReconciliationBusy):
+                action()
+        assert (fake.cancels, fake.updates) == ([], [])
+        assert subs.get_current_subscription(USER) == before
+    finally:
+        release.set()
+        thread.join(timeout=10)
+    assert service.cancel_at_cycle_end(USER).cancel_at_period_end is True
+
+
+def test_rb1a_delivery_and_reclaim_never_nest_a_checkout_on_a_two_connection_pool(
+    pool, clean_rb1a
+):
+    """The schema check of the event repository is made before a connection is
+    taken, never while one is held. A fresh repository on a pool of two — one
+    connection for the per-subscription lock, one for the event row — must
+    serve a delivery that names a payment and then a reclaim pass. (Found on
+    2026-12-02 by ``test_b02_webhook_and_admin_reconcile_finish_with_a_two_connection_pool``.)"""
+
+    from psycopg_pool import ConnectionPool
+
+    subs_seed = clean_rb1a
+    _seed_pg(subs_seed, "sub_pg_two")
+    small = ConnectionPool(conninfo=PG_URL, min_size=1, max_size=2, open=True, timeout=3.0)
+    try:
+        fake = FakeProvider()
+        fake.status = "active"
+        fake.current_start, fake.current_end = OCT, NOV
+        fake.payments["pgb_pay_two"] = _payment("pgb_pay_two", invoice_id="inv_pgb_two")
+        fake.invoices["inv_pgb_two"] = _invoice(
+            "inv_pgb_two", sub_id="sub_pg_two", payment_id="pgb_pay_two", start=OCT, end=NOV
+        )
+        raw = _raw(
+            _charged_payload(payment_id="pgb_pay_two", invoice_id="inv_pgb_two", sub_id="sub_pg_two")
+        )
+        processor, events, charges = _full_processor(small, fake)  # schema not yet asked
+        delivered = processor.process_delivery(raw, _sign_body(raw, WHSEC), "pgb_two_live")
+        assert (delivered.status_code, delivered.processing_status) == (200, "processed")
+        assert events.get_event_by_provider_event_id("pgb_two_live").attempt_count == 1
+
+        # A second, abandoned event, reclaimed by a repository that has not
+        # asked about the schema either.
+        fake.fetch_error = _Crash()
+        with pytest.raises(_Crash):
+            processor.process_delivery(raw, _sign_body(raw, WHSEC), "pgb_two_lost")
+        fake.fetch_error = None
+        _age_pg(small, "pgb_two_lost")
+        fresh, fresh_events, _charges = _full_processor(small, fake)
+        summary = fresh.reclaim_abandoned()
+        assert summary.completed >= 1
+        assert fresh_events.get_event_by_provider_event_id("pgb_two_lost").processing_status == "processed"
+        assert charges.get_charge_by_payment_id("pgb_pay_two") is not None
+    finally:
+        small.close()

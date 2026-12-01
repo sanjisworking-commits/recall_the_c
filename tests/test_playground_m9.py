@@ -54,7 +54,7 @@ from tests.test_playground_m8 import TODAY, _complete_six, _seed_progress
 from tests.test_roster_m5a import NOW, USER, _authed_client, _confirm_add, _subscribe
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_HEAD = "20261103_0028"  # B1 (2026-11-03): 0028 adds the permanent-choice ledger; earlier revisions unchanged.
+EXPECTED_HEAD = "20261202_0029"  # Rb-1a (2026-12-02): 0029 adds two nullable columns to the webhook event table; 0028 (B1's ledger) and earlier revisions unchanged.
 MODES = PLAYGROUND_LEARN_MODES
 
 

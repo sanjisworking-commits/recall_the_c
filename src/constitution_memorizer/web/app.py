@@ -313,10 +313,40 @@ async def _app_lifespan(app: FastAPI):
                     "serving /healthz and retrying connections on demand",
                     POOL_OPEN_TIMEOUT_SECONDS,
                 )
+            _schedule_startup_reclaim(app)
         yield
     finally:
         if pool is not None:
             pool.close()
+
+
+def _schedule_startup_reclaim(app: FastAPI) -> None:
+    """M8-Rb plan R14, trigger 2: once at start, off the request path, redo
+    provider events that a previous process began and did not finish.
+
+    Hosted (Postgres) only. Never delays start-up and never fails it: the pass
+    runs on a worker thread, and several replicas starting together are safe
+    because an abandoned event goes to exactly one claimant.
+    """
+    processor = getattr(app.state, "webhook_processor", None)
+    if processor is None:
+        return
+    import asyncio  # noqa: PLC0415
+    from functools import partial  # noqa: PLC0415
+
+    from constitution_memorizer.subscriptions.reclaim import (  # noqa: PLC0415
+        STARTUP_RECLAIM_LIMIT,
+        reclaim_quietly,
+    )
+
+    try:
+        asyncio.get_running_loop().run_in_executor(
+            None, partial(reclaim_quietly, processor, limit=STARTUP_RECLAIM_LIMIT)
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception("Could not schedule the start-up webhook reclaim pass")
+
+
 _ALLOWED_PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif"}
 _PHOTO_MAGIC: list[tuple[bytes, str, str]] = [
     (b"\x89PNG\r\n\x1a\n", ".png", "image/png"),

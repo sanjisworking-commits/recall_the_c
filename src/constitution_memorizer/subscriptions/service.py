@@ -137,15 +137,23 @@ class SubscriptionService:
         ):
             logger.warning("Checkout signature rejected for user %s", user_id)
             raise CheckoutSignatureError("invalid checkout signature")
-        provider = self._client.fetch_subscription(stored_id)
-        meta = _safe_metadata(current.provider_metadata)
-        meta["verified_payment_id"] = str(razorpay_payment_id)
-        return self._persist_provider(
-            user_id,
-            current,
-            provider,
-            extra_meta=meta,
-        )
+        # Rb-1a (M-9, X4): the same per-subscription lock as the webhook path.
+        # A ``charged`` or ``activated`` event for this subscription may land
+        # at the same moment; the row is re-read inside the lock so that
+        # neither write is built on the other's stale copy.
+        with serialize_subscription(self._repo, stored_id):
+            # A verified payment is recorded on its own row even if that row
+            # was archived meanwhile; provider truth decides what it becomes.
+            fresh = self._locked_row(user_id, current, require_current=False)
+            provider = self._client.fetch_subscription(stored_id)
+            meta = _safe_metadata(fresh.provider_metadata)
+            meta["verified_payment_id"] = str(razorpay_payment_id)
+            return self._persist_provider(
+                user_id,
+                fresh,
+                provider,
+                extra_meta=meta,
+            )
 
     def cancel_at_cycle_end(self, user_id: UUID | str) -> UserSubscription:
         current = self._require_provider_backed(user_id)
@@ -153,20 +161,39 @@ class SubscriptionService:
             raise SubscriptionStateError(
                 "cycle-end cancellation is only valid for an active subscription"
             )
-        provider = self._client.cancel_subscription(
-            current.provider_subscription_id or "",
-            cancel_at_cycle_end=True,
-        )
-        return self._persist_provider(
-            user_id,
-            current,
-            provider,
-            cancel_at_period_end=True,
-        )
+        # Rb-1a (M-9, X5): decide and write under the per-subscription lock, on
+        # the row as it is once the lock is held. A webhook that changed the
+        # row while this request waited is seen, not overwritten.
+        with serialize_subscription(self._repo, current.provider_subscription_id):
+            current = self._locked_row(user_id, current)
+            if current.status != "active":
+                raise SubscriptionStateError(
+                    "cycle-end cancellation is only valid for an active subscription"
+                )
+            provider = self._client.cancel_subscription(
+                current.provider_subscription_id or "",
+                cancel_at_cycle_end=True,
+            )
+            return self._persist_provider(
+                user_id,
+                current,
+                provider,
+                cancel_at_period_end=True,
+            )
 
     def change_plan(self, user_id: UUID | str, target_tier: str) -> UserSubscription:
         current = self._require_provider_backed(user_id)
         target = _normalize_tier(target_tier)
+        # Rb-1a (M-9, X5): as ``cancel_at_cycle_end`` — every check below is
+        # made on the row re-read inside the per-subscription lock.
+        with serialize_subscription(self._repo, current.provider_subscription_id):
+            return self._change_plan_locked(
+                user_id, self._locked_row(user_id, current), target
+            )
+
+    def _change_plan_locked(
+        self, user_id: UUID | str, current: UserSubscription, target: str
+    ) -> UserSubscription:
         if target == current.tier:
             raise SameTierChangeError("already on this plan")
         if current.status not in PLAN_CHANGE_STATUSES:
@@ -419,6 +446,30 @@ class SubscriptionService:
         if stored.status in TERMINAL_STATUSES and stored.is_current:
             stored = self._repo.mark_not_current(user_id, stored.id)
         return stored
+
+    def _locked_row(
+        self,
+        user_id: UUID | str,
+        seen: UserSubscription,
+        *,
+        require_current: bool = True,
+    ) -> UserSubscription:
+        """The row as it is now, read while the per-subscription lock is held.
+
+        For an action on the subscription (cancel, plan change) it must still
+        be the account's current one: if a concurrent write archived it, the
+        request no longer applies and nothing is asked of the provider."""
+
+        fresh = self._repo.get_subscription(user_id, seen.id)
+        if fresh is None:
+            if require_current:
+                raise SubscriptionStateError(
+                    "the subscription changed; reload and retry"
+                )
+            return seen
+        if require_current and not fresh.is_current:
+            raise SubscriptionStateError("the subscription changed; reload and retry")
+        return fresh
 
     def _require_current(self, user_id: UUID | str) -> UserSubscription:
         current = self._repo.get_current_subscription(user_id)

@@ -81,3 +81,10 @@ class WebhookSignatureError(SubscriptionError):
 
 class DuplicateWebhookEventError(SubscriptionError):
     """Provider event id is already stored."""
+
+
+class WebhookClaimLost(Exception):
+    """This handler no longer holds the claim on a webhook event row.
+
+    Another worker took the event over after its lease ran out (Rb-1a, R14).
+    The handler must not write the event's outcome; the new owner will."""
