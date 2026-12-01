@@ -87,6 +87,18 @@ ERROR_ABANDONED = "abandoned"
 _DONE_STATUSES = frozenset({"processed", "ignored", "unmatched"})
 
 
+class _RetryOnReplay(Exception):
+    """A reclaimed event could not be completed for a reason that may pass
+    (the provider could not be reached, a write failed). On the live path the
+    same reason marks the event ``failed`` and answers 503, and the provider
+    delivers again. A reclaim has no delivery to rely on, so it keeps its claim
+    and a later pass tries again, up to ``EVENT_MAX_ATTEMPTS``."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -309,24 +321,36 @@ class WebhookProcessor:
         except WebhookClaimLost:
             return "lost"
         except ReconciliationBusy:
-            # Someone is reconciling this subscription right now. The claim is
-            # kept; a later pass takes the event up again after its lease.
-            return "deferred"
+            # Someone is reconciling this subscription right now.
+            return self._defer(event, "busy")
+        except _RetryOnReplay as retry:
+            return self._defer(event, retry.code)
         except Exception:
             logger.exception(
                 "subscription webhook reclaim provider_event_id=%s event_name=%s "
-                "provider_subscription_id=%s result=failed attempt=%s",
+                "provider_subscription_id=%s result=deferred attempt=%s",
                 event.provider_event_id,
                 event.event_name,
                 event.provider_subscription_id,
                 event.attempt_count,
             )
-            try:
-                self._finish(event, "failed", error_code="internal")
-            except WebhookClaimLost:
-                return "lost"
-            return "problem"
+            return self._defer(event, "internal")
         return "completed" if result.processing_status in _DONE_STATUSES else "problem"
+
+    def _defer(self, event: Any, code: str) -> str:
+        """Keep the claim on a reclaimed event that could not be completed now.
+
+        The row stays ``processing`` with the reason recorded and its lease
+        restarted, so the next attempt comes no sooner than one lease later and
+        the attempts stay bounded. It is not marked ``failed``: nothing but a
+        later reclaim would ever retry it."""
+
+        try:
+            stored = self._finish(event, "processing", error_code=code)
+        except WebhookClaimLost:
+            return "lost"
+        self._log(stored, "reclaim", f"deferred:{code}")
+        return "deferred"
 
     def _finish(
         self,
@@ -446,6 +470,8 @@ class WebhookProcessor:
         try:
             provider = self._service.fetch_provider_subscription(provider_sub_id)
         except SubscriptionProviderError:
+            if payload is None:
+                raise _RetryOnReplay("provider") from None
             stored = self._finish(
                 event,
                 "failed",
@@ -511,6 +537,8 @@ class WebhookProcessor:
         except WebhookClaimLost:
             raise
         except SubscriptionProviderError:
+            if payload is None:
+                raise _RetryOnReplay("provider") from None
             stored = self._finish(
                 event,
                 "failed",
@@ -536,6 +564,8 @@ class WebhookProcessor:
                 event.attempt_count,
                 used_slot,
             )
+            if payload is None:
+                raise _RetryOnReplay("persist") from None
             stored = self._finish(
                 event,
                 "failed",
@@ -612,6 +642,8 @@ class WebhookProcessor:
                     owned=True,
                 )
         except SubscriptionProviderError:
+            if payload is None:
+                raise _RetryOnReplay("provider") from None
             stored = self._finish(
                 event, "failed", error_code="provider"
             )
