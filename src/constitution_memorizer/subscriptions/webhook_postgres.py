@@ -64,7 +64,11 @@ class PostgresWebhookEventRepository:
 
     def has_reference_columns(self) -> bool:
         """Whether migration 0029's columns exist. Asked once per process: a
-        migration applied while the application runs takes effect at restart."""
+        migration applied while the application runs takes effect at restart.
+
+        ``to_regclass`` resolves the table name through the connection's
+        search path, exactly as the statements below do, so the answer is
+        about the table they will actually write to."""
 
         if self._references is None:
             with self._pool.connection() as conn:
@@ -72,10 +76,10 @@ class PostgresWebhookEventRepository:
                     cur.execute(
                         """
                         SELECT count(*) AS present
-                        FROM information_schema.columns
-                        WHERE table_schema = current_schema()
-                          AND table_name = %s
-                          AND column_name = ANY(%s)
+                        FROM pg_attribute
+                        WHERE attrelid = to_regclass(%s)
+                          AND attname = ANY(%s)
+                          AND NOT attisdropped
                         """,
                         ("subscription_webhook_event", list(_REFERENCE_COLUMNS)),
                     )
