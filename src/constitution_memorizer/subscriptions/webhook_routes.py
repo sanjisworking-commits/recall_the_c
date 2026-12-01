@@ -4,6 +4,16 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from starlette.background import BackgroundTask
+
+from constitution_memorizer.subscriptions.reclaim import (
+    OPPORTUNISTIC_RECLAIM_LIMIT,
+    reclaim_quietly,
+)
+
+# M8-Rb plan R14, trigger 3: after any delivery has been answered, a small
+# bounded reclaim of events abandoned mid-handling. It runs after the response,
+# so it never delays the acknowledgement the provider is waiting for.
 
 
 def create_webhook_router() -> APIRouter:
@@ -21,6 +31,12 @@ def create_webhook_router() -> APIRouter:
         body: dict[str, object] = {"ok": result.status_code < 300}
         if result.error:
             body["error"] = result.error
-        return JSONResponse(body, status_code=result.status_code)
+        background = None
+        if result.error not in {"invalid_signature", "config"}:
+            # Only a delivery that proved it came from the provider triggers work.
+            background = BackgroundTask(
+                reclaim_quietly, processor, limit=OPPORTUNISTIC_RECLAIM_LIMIT
+            )
+        return JSONResponse(body, status_code=result.status_code, background=background)
 
     return router

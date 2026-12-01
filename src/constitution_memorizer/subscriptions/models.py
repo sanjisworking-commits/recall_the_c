@@ -128,3 +128,7 @@ class WebhookEvent:
     last_error_code: str | None
     created_at: datetime
     updated_at: datetime
+    # Rb-1a (R14): the identifiers a delivery named, kept so that an abandoned
+    # event can be redone without that delivery. Never the delivery's content.
+    provider_payment_id: str | None = None
+    provider_dispute_id: str | None = None

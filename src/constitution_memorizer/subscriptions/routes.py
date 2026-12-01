@@ -48,6 +48,7 @@ from constitution_memorizer.subscriptions.http import (
     subscription_user_id,
 )
 from constitution_memorizer.subscriptions.models import UserSubscription
+from constitution_memorizer.subscriptions.repository import ReconciliationBusy
 from constitution_memorizer.subscriptions.service import TERMINAL_STATUSES
 
 LIFECYCLE_MESSAGES = {
@@ -285,7 +286,9 @@ def create_subscription_router(templates: Jinja2Templates) -> APIRouter:
             )
         except SubscriptionConfigError:
             return JSONResponse({"ok": False, "error": "config"}, status_code=503)
-        except SubscriptionProviderError:
+        except (SubscriptionProviderError, ReconciliationBusy):
+            # Rb-1a (M-9): a busy per-subscription lock is the existing
+            # "provider" outcome — the request was not performed; retry.
             return JSONResponse({"ok": False, "error": "provider"}, status_code=503)
         except SubscriptionStateError:
             return JSONResponse({"ok": False, "error": "state"}, status_code=409)
@@ -311,7 +314,7 @@ def create_subscription_router(templates: Jinja2Templates) -> APIRouter:
             service.cancel_at_cycle_end(uid)
         except SubscriptionConfigError:
             return _manage_error("config")
-        except SubscriptionProviderError:
+        except (SubscriptionProviderError, ReconciliationBusy):
             return _manage_error("provider")
         except SubscriptionStateError:
             return _manage_error("unpaid_cancel")
@@ -339,7 +342,7 @@ def create_subscription_router(templates: Jinja2Templates) -> APIRouter:
             return _manage_error("same_tier")
         except SubscriptionConfigError:
             return _manage_error("config")
-        except SubscriptionProviderError:
+        except (SubscriptionProviderError, ReconciliationBusy):
             return _manage_error("provider")
         except SubscriptionStateError:
             return _manage_error("state")

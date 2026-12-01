@@ -63,7 +63,9 @@ CREATE TABLE IF NOT EXISTS subscription_webhook_event (
     processed_at TEXT,
     last_error_code TEXT,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    provider_payment_id TEXT,
+    provider_dispute_id TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS subscription_webhook_event_provider_event
@@ -117,6 +119,20 @@ CREATE INDEX IF NOT EXISTS subscription_charge_user_sub
 """
 
 
+# Rb-1a (R14): additive columns for databases created before them. The
+# Postgres equivalent is migration 20261202_0029.
+_WEBHOOK_EVENT_ADDED_COLUMNS = ("provider_payment_id", "provider_dispute_id")
+
+
 def ensure_sqlite_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA_SQL)
+    present = {
+        str(row[1])
+        for row in conn.execute("PRAGMA table_info(subscription_webhook_event)")
+    }
+    for column in _WEBHOOK_EVENT_ADDED_COLUMNS:
+        if column not in present:
+            conn.execute(
+                f"ALTER TABLE subscription_webhook_event ADD COLUMN {column} TEXT"
+            )
     conn.commit()

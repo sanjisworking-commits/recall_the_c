@@ -59,6 +59,42 @@ class ChargeRecorder:
         amount = _optional_int(payment.get("amount") if payment is not None else None)
         currency = _optional_str(payment.get("currency") if payment is not None else None)
         pay_status = _optional_str(payment.get("status") if payment is not None else None)
+        self._record_charge(
+            payment_id=payment_id,
+            invoice_id=invoice_id,
+            amount=amount,
+            currency=currency,
+            pay_status=pay_status,
+            local=local,
+        )
+
+    def record_charged_payment_id(self, payment_id: str, local: Any) -> None:
+        """The charge of an abandoned ``subscription.charged`` event, redone from
+        the payment it named (Rb-1a, R14): the payment is fetched, then recorded
+        exactly as a delivery's would be. Upsert by payment id — one row."""
+
+        if self._charges is None:
+            return
+        payment = self._service.fetch_provider_payment(payment_id)
+        self._record_charge(
+            payment_id=payment.id,
+            invoice_id=payment.invoice_id,
+            amount=payment.amount,
+            currency=payment.currency,
+            pay_status=payment.status,
+            local=local,
+        )
+
+    def _record_charge(
+        self,
+        *,
+        payment_id: str,
+        invoice_id: str | None,
+        amount: int | None,
+        currency: str | None,
+        pay_status: str | None,
+        local: Any,
+    ) -> None:
         start = None
         end = None
         sub_id = getattr(local, "provider_subscription_id", None)
@@ -94,6 +130,14 @@ class ChargeRecorder:
         payment_id = safe_id(refund, "payment_id") or safe_id(payment_entity, "id")
         if not payment_id:
             return "unmatched", None
+        return self.apply_refund_for_payment(payment_id, refund_id=refund_id)
+
+    def apply_refund_for_payment(
+        self, payment_id: str, *, refund_id: str | None = None
+    ) -> tuple[str, str | None]:
+        """Refund state from the provider's payment. Also the replay path of an
+        abandoned refund event, which kept the payment id only (R14)."""
+
         payment = self._service.fetch_provider_payment(payment_id)
         return self._upsert_from_payment(payment, last_refund_id=refund_id)
 
@@ -102,10 +146,19 @@ class ChargeRecorder:
         dispute_id = safe_id(dispute_entity, "id")
         if not dispute_id:
             return "unmatched", None
-        dispute = self._service.fetch_provider_dispute(dispute_id)
-        payment_id = dispute.payment_id or safe_id(
-            payload_entity(payload, "payment"), "id"
+        return self.apply_dispute_by_id(
+            dispute_id,
+            fallback_payment_id=safe_id(payload_entity(payload, "payment"), "id"),
         )
+
+    def apply_dispute_by_id(
+        self, dispute_id: str, *, fallback_payment_id: str | None = None
+    ) -> tuple[str, str | None]:
+        """Dispute state from the provider's dispute. Also the replay path of an
+        abandoned dispute event, which kept the dispute id only (R14)."""
+
+        dispute = self._service.fetch_provider_dispute(dispute_id)
+        payment_id = dispute.payment_id or fallback_payment_id
         if not payment_id:
             return "unmatched", None
         payment = self._service.fetch_provider_payment(payment_id)

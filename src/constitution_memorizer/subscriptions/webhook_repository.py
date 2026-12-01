@@ -10,6 +10,7 @@ from uuid import uuid4
 from constitution_memorizer.subscriptions.errors import (
     DuplicateWebhookEventError,
     InvalidSubscriptionValue,
+    WebhookClaimLost,
 )
 from constitution_memorizer.subscriptions.models import (
     PROVIDER_RAZORPAY,
@@ -22,9 +23,19 @@ from constitution_memorizer.subscriptions.repository import _dt_iso, _parse_dt, 
 _SELECT = """
     SELECT id, provider, provider_event_id, event_name, provider_subscription_id,
            event_created_at, received_at, payload_sha256, processing_status,
-           attempt_count, processed_at, last_error_code, created_at, updated_at
+           attempt_count, processed_at, last_error_code, created_at, updated_at,
+           provider_payment_id, provider_dispute_id
     FROM subscription_webhook_event
 """
+
+
+def _optional(row: Mapping[str, Any], key: str) -> Any:
+    """A column that a row from before Rb-1a's migration does not carry."""
+
+    try:
+        return row[key]
+    except (KeyError, IndexError):
+        return None
 
 
 def webhook_event_from_mapping(row: Mapping[str, Any]) -> WebhookEvent:
@@ -43,6 +54,8 @@ def webhook_event_from_mapping(row: Mapping[str, Any]) -> WebhookEvent:
         last_error_code=row["last_error_code"],
         created_at=_parse_dt(row["created_at"]) or _utc_now(),
         updated_at=_parse_dt(row["updated_at"]) or _utc_now(),
+        provider_payment_id=_optional(row, "provider_payment_id"),
+        provider_dispute_id=_optional(row, "provider_dispute_id"),
     )
 
 
@@ -107,10 +120,16 @@ class SqliteWebhookEventRepository:
         provider_subscription_id: str | None = None,
         event_created_at: datetime | None = None,
         provider: str = PROVIDER_RAZORPAY,
+        provider_payment_id: str | None = None,
+        provider_dispute_id: str | None = None,
+        stale_before: datetime | None = None,
     ) -> tuple[WebhookEvent, bool]:
         """Insert processing, or inspect/claim an existing event-id row.
 
         Returns (event, owned). owned=True means this delivery must process.
+        A redelivery that finds the row ``failed``, or still ``processing``
+        with a claim older than ``stale_before`` (abandoned work, R14), takes
+        the claim over; a fresh ``processing`` row is someone else's.
         """
         now = _utc_now()
         row_id = str(uuid4())
@@ -121,8 +140,9 @@ class SqliteWebhookEventRepository:
                     id, provider, provider_event_id, event_name,
                     provider_subscription_id, event_created_at, received_at,
                     payload_sha256, processing_status, attempt_count,
-                    processed_at, last_error_code, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'processing', 1, NULL, NULL, ?, ?)
+                    processed_at, last_error_code, created_at, updated_at,
+                    provider_payment_id, provider_dispute_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'processing', 1, NULL, NULL, ?, ?, ?, ?)
                 """,
                 (
                     row_id,
@@ -135,6 +155,8 @@ class SqliteWebhookEventRepository:
                     payload_sha256,
                     now.isoformat(),
                     now.isoformat(),
+                    provider_payment_id,
+                    provider_dispute_id,
                 ),
             )
             self.conn.commit()
@@ -149,6 +171,29 @@ class SqliteWebhookEventRepository:
             if existing.processing_status == "failed":
                 claimed = self.claim_failed_for_retry(
                     provider_event_id, provider=provider
+                )
+                if claimed is not None:
+                    return (
+                        self.fill_references(
+                            claimed,
+                            provider_payment_id=provider_payment_id,
+                            provider_dispute_id=provider_dispute_id,
+                        ),
+                        True,
+                    )
+                existing = self.get_event_by_provider_event_id(
+                    provider_event_id, provider=provider
+                ) or existing
+            elif (
+                existing.processing_status == "processing"
+                and stale_before is not None
+                and existing.updated_at <= stale_before
+            ):
+                claimed = self.claim_stale(
+                    existing.id,
+                    expected_attempt=existing.attempt_count,
+                    provider_payment_id=provider_payment_id,
+                    provider_dispute_id=provider_dispute_id,
                 )
                 if claimed is not None:
                     return claimed, True
@@ -196,7 +241,15 @@ class SqliteWebhookEventRepository:
         *,
         error_code: str | None = None,
         provider_subscription_id: str | None = None,
+        expected_attempt: int | None = None,
     ) -> WebhookEvent:
+        """Write an event's outcome.
+
+        With ``expected_attempt`` the write is conditional on still holding
+        the claim — the row is ``processing`` at that attempt — and raises
+        ``WebhookClaimLost`` otherwise, without changing the row (R14).
+        """
+
         next_status = require_webhook_status(status)
         now = _utc_now()
         terminal = next_status in {"processed", "ignored", "unmatched"}
@@ -207,12 +260,17 @@ class SqliteWebhookEventRepository:
         ).fetchone()
         if existing is None:
             raise InvalidSubscriptionValue("webhook event not found")
+        claim_sql = ""
+        claim_params: tuple[Any, ...] = ()
+        if expected_attempt is not None:
+            claim_sql = " AND processing_status = 'processing' AND attempt_count = ?"
+            claim_params = (int(expected_attempt),)
         sub_id = (
             existing["provider_subscription_id"]
             if provider_subscription_id is None
             else provider_subscription_id
         )
-        self.conn.execute(
+        cursor = self.conn.execute(
             """
             UPDATE subscription_webhook_event
             SET processing_status = ?,
@@ -221,7 +279,8 @@ class SqliteWebhookEventRepository:
                 provider_subscription_id = ?,
                 updated_at = ?
             WHERE id = ?
-            """,
+            """
+            + claim_sql,
             (
                 next_status,
                 error_code,
@@ -229,9 +288,107 @@ class SqliteWebhookEventRepository:
                 sub_id,
                 now.isoformat(),
                 event_id,
+            )
+            + claim_params,
+        )
+        self.conn.commit()
+        if expected_attempt is not None and cursor.rowcount != 1:
+            raise WebhookClaimLost(event_id)
+        row = self.conn.execute(_SELECT + " WHERE id = ?", (event_id,)).fetchone()
+        assert row is not None
+        return webhook_event_from_mapping(row)
+
+    def fill_references(
+        self,
+        event: WebhookEvent,
+        *,
+        provider_payment_id: str | None = None,
+        provider_dispute_id: str | None = None,
+    ) -> WebhookEvent:
+        """Keep the identifiers a delivery named, where the row has none yet."""
+
+        if not provider_payment_id and not provider_dispute_id:
+            return event
+        self.conn.execute(
+            """
+            UPDATE subscription_webhook_event
+            SET provider_payment_id = COALESCE(provider_payment_id, ?),
+                provider_dispute_id = COALESCE(provider_dispute_id, ?)
+            WHERE id = ?
+            """,
+            (provider_payment_id, provider_dispute_id, event.id),
+        )
+        self.conn.commit()
+        row = self.conn.execute(_SELECT + " WHERE id = ?", (event.id,)).fetchone()
+        return webhook_event_from_mapping(row) if row is not None else event
+
+    def list_stale_processing(
+        self,
+        *,
+        stale_before: datetime,
+        limit: int = 20,
+    ) -> list[WebhookEvent]:
+        """Events still ``processing`` whose claim is older than ``stale_before``:
+        work a handler began and did not finish. Oldest claim first."""
+
+        capped = max(1, min(int(limit), 200))
+        rows = self.conn.execute(
+            _SELECT
+            + """
+            WHERE processing_status = 'processing'
+            ORDER BY updated_at ASC
+            """
+        ).fetchall()
+        # Timestamps are ISO text here; compare them as times, not as strings.
+        stale = [
+            event
+            for event in (webhook_event_from_mapping(row) for row in rows)
+            if event.updated_at <= stale_before
+        ]
+        return stale[:capped]
+
+    def claim_stale(
+        self,
+        event_id: str,
+        *,
+        expected_attempt: int,
+        provider_payment_id: str | None = None,
+        provider_dispute_id: str | None = None,
+    ) -> WebhookEvent | None:
+        """Take over an abandoned event: one compare-and-set on the row.
+
+        Succeeds only if the row is still ``processing`` at the attempt the
+        caller read; of two callers exactly one gets the event, the other
+        ``None``. A new claim restarts the lease (``updated_at``). References
+        a redelivery carries fill the row's empty ones; they never overwrite.
+        """
+
+        now = _utc_now()
+        cursor = self.conn.execute(
+            """
+            UPDATE subscription_webhook_event
+            SET attempt_count = attempt_count + 1,
+                last_error_code = NULL,
+                processed_at = NULL,
+                provider_payment_id = COALESCE(provider_payment_id, ?),
+                provider_dispute_id = COALESCE(provider_dispute_id, ?),
+                updated_at = ?
+            WHERE id = ?
+              AND processing_status = 'processing'
+              AND attempt_count = ?
+            """,
+            (
+                provider_payment_id,
+                provider_dispute_id,
+                now.isoformat(),
+                event_id,
+                int(expected_attempt),
             ),
         )
         self.conn.commit()
+        if cursor.rowcount != 1:
+            return None
         row = self.conn.execute(_SELECT + " WHERE id = ?", (event_id,)).fetchone()
-        assert row is not None
+        if row is None:
+            return None
         return webhook_event_from_mapping(row)
