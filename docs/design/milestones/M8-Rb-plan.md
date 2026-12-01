@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | **Plan for review, revision 2. Nothing in it is approved and nothing in it is built.** |
+| Status | **Plan for review, revision 2. The plan is not approved and nothing in it is built.** Three of its decisions were answered by the owner on 2026-12-01 and are marked in §7: B1, the provider checks, the outage policy. The owner also chose to wait for the plan's approval before any test is written |
 | Asked for | 2026-12-01: prepare the M8-Rb plan with the corrections of the forwarded review of the decision table; then, the same day, a second forwarded review of this plan at `52a3526` |
 | Standing of the reviews | Both reviews are **recommendations forwarded by the owner, not a recorded owner approval**. Approval of any rule is recorded only against the owner's direct answer |
 | Revision 2 | Applies the second review's six corrections and one wording correction — listed in §0 |
@@ -127,7 +127,7 @@ The first payment is recorded as a coverage record at checkout completion — fr
 - (e) Standing safeguards, pinned by tests: "Subscribe" is never offered or accepted while a live row is current; Cancel is never hidden because of a date; no path creates a second provider subscription for an account.
 - (f) What the lookup may write is listed in §6; it never touches learning data, choices, the roster or devices.
 
-**R10 — Outage policy: a separate access-policy exception, the owner's explicit choice.** *(D4.)* The question: an account's last verified coverage has ended, the next period's coverage is **unavailable because the check with the provider failed** — not established absent — what does the account get?
+**R10 — Outage policy: a separate access-policy exception, the owner's explicit choice.** *(D4.)* **Chosen by the owner on 2026-12-01: G1, 72 hours, fixed.** The choice settles the policy; it does not approve the plan or authorise building it. The question: an account's last verified coverage has ended, the next period's coverage is **unavailable because the check with the provider failed** — not established absent — what does the account get?
 
 | Option | Eligibility | Starts | Ends | Effect on the user |
 |---|---|---|---|---|
@@ -256,14 +256,14 @@ Carried as NOT RUN unless separately run: live-mode provider behaviour; hosted c
 
 | # | Decision | Review 1 | Review 2 | Plan |
 |---|---|---|---|---|
-| B1 | Local acceptance of B1 | — | accept as carried, with its original failing tests, later fixes and blockers retained | option A of `B1-acceptance-review.md` |
-| V0 | Provider checks in test mode | — | authorise, against a disposable database and a temporary HTTPS webhook endpoint; credentials through the environment, not chat | as checklist V0 |
+| B1 | Local acceptance of B1 | — | accept as carried, with its original failing tests, later fixes and blockers retained | option A — **accepted (local) as carried by the owner, 2026-12-01** |
+| V0 | Provider checks in test mode | — | authorise, against a disposable database and a temporary HTTPS webhook endpoint; credentials through the environment, not chat | **authorised by the owner, 2026-12-01**, as described in checklist V0 |
 | D1 | Unpaid checkout leaves the account as it was (R1); expiry and cancel (R2) | agree; cancel only if supported; handle the payment race | no local archiving when the provider refuses | R1, R2 |
 | D2 | Paid → Free (R3, R4) | agree; removed laws do not return | never spend a choice silently | R3, R4 |
 | D3 | Cancel stops billing, coverage ends access (R5); interrupted states (R6) | correct the contradiction; verify recovery and cancellation | — | R5, R6 |
 | D3-m | Under `monthly`, Cancel for a pending account | — | — | only a cycle-end cancel, only if the provider accepts one; otherwise not offered |
 | D4 | Lookup before render; safeguards (R9) | agree; a lookup is not proof of payment | state what the lookup may write | R9, §6 |
-| **D-G** | **Outage policy (R10)** | decide explicitly | prefer 72 hours for previously verified payers during a genuine verification outage, fixed expiry | G1 |
+| **D-G** | **Outage policy (R10)** | decide explicitly | prefer 72 hours for previously verified payers during a genuine verification outage, fixed expiry | G1 — **decided by the owner, 2026-12-01: "72 hours, fixed"** |
 | D5 | Paid access from verified coverage; admin role and a staging-only grant preserved (R8) | agree | attach coverage to what was bought; an authentication payment is not a paid period; unavailable is not unpaid | R8 |
 | D5-b | An upgrade inside a paid interval for which the provider takes no payment at once | — | — | honoured on the provider's confirmed plan change, never extending the interval — only after checklist F1 |
 | D6 | Retire the synthetic expired presentation with Rb-3 (R13) | agree | — | R13 |

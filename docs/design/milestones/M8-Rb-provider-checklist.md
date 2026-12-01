@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | **Prepared. Not executed. Provider behaviour: NOT RUN.** |
+| Status | **Authorised by the owner on 2026-12-01 (V0). Not yet executed. Provider behaviour: NOT RUN.** |
 | Purpose | Every M8-Rb rule that depends on what Razorpay does is listed here with the observation that would confirm it. A rule is built only after its checks have a recorded result |
 | Reads with | `M8-Rb-plan.md` (the rules R1–R14 and the batches), `M8-Rb-decision-table.md` |
 | Revised | 2026-12-01, after the second forwarded review: A1 and A3 corrected; V0 states the recommended set-up; E5 extended |
@@ -17,6 +17,20 @@
 | V0-2 | Where do the test-mode webhooks land? | Polling the provider cannot verify how the application handles deliveries, so the checks need the provider to deliver to a running application. Staging is blocked (A5). **Recommended by the second review: a local application on a disposable database, reached through a temporary HTTPS endpoint that exists only for the test and is removed afterwards.** That endpoint is outward-facing for its lifetime; it receives test-mode events only and holds no real account |
 | V0-3 | Who holds the test-mode key and webhook secret, and how are they supplied? | Through the environment of the local run, by you — never in chat, files, reports or logs |
 | V0-4 | Is pause / resume enabled on the account? | The documentation says it must be switched on by the provider's support. If it is off, a paused subscription cannot occur and R6's paused rows are moot |
+
+**Owner's answer, 2026-12-01.** Asked directly whether the checklist may be run in the provider's test mode — a local application on a disposable database, reached through a temporary HTTPS webhook endpoint removed afterwards, with the test key and webhook secret supplied through the environment and never in chat — the owner answered: "Authorise as described". That answers V0-1, V0-2 and V0-3. V0-4 (whether pause is enabled) is found out by check D1. Nothing here authorises live mode, staging, production, or any change to a real subscription.
+
+### Set-up before the first check
+
+| Step | Who | What |
+|---|---|---|
+| S1 | owner | In the provider's dashboard, switched to **Test mode**: a test API key; two test plans (monthly, Plus and Pro amounts) or permission for them to be created through the API with the test key |
+| S2 | owner | Set in the environment of the local run, by name only: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_PLAN_ID_PLUS`, `RAZORPAY_PLAN_ID_PRO`, `RAZORPAY_WEBHOOK_SECRET`. The values are never typed into chat or written to a file in the repository. A key that does not begin with the provider's test prefix (`rzp_test_`) is refused before anything runs |
+| S3 | Claude | A disposable local Postgres with the migrations applied; the application started against it under `monthly`, then `choices`; one fake signed-in test account |
+| S4 | owner and Claude | A temporary HTTPS address for the local application. No tunnel tool is installed on this machine: one has to be chosen and installed with the owner's permission, or the owner provides the address |
+| S5 | owner | In the test dashboard, a webhook pointing at that address's `/api/billing/subscriptions/webhook/razorpay` path with the secret of S2, subscribed to the subscription, refund and dispute events |
+| S6 | owner (or signed in by the owner in the browser pane) | The dashboard-only actions the provider's test guide requires: "Charge this now" as success or failure, issue invoice, refund a test payment, pause |
+| S7 | Claude | Every API call, every fetch, the application's handling and the record of each check; afterwards the endpoint is closed, the database deleted, and the webhook of S5 is reported for the owner to remove |
 
 ## How each result is recorded
 

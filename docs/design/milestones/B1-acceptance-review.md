@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | **Prepared for the owner's decision on 2026-12-01. No acceptance is recorded.** Green or explained runs support acceptance; they are not acceptance |
+| Status | **Accepted (local), as carried in the tested stack, by the owner on 2026-12-01 (§6).** Not green on its own commit; the three original failing tests, the later correction, the half-built 5-4 and every blocker of §4 are retained. Not hosted acceptance, a merge, a migration or an activation |
 | What is reviewed | PR #230, branch `pg-b1-entitlement-foundation`, head `56bdd82` (unchanged since 2026-11-05), based on `pg-m2-act-head` |
 | Why now | M8-Rb changes the resolver B1 introduced; the M8-R plan made B1's acceptance a precondition of that work |
 | Record so far | B1 has no milestone file. Its record is PR #230's description and its dated comments (2026-11-03 and four of 2026-11-05). This review does not rewrite them |
@@ -84,4 +84,10 @@ Local acceptance would not be hosted acceptance, a merge, a deployment, a migrat
 
 ## 6. Owner sign-off
 
-None recorded. Sign-off is recorded only against the owner's direct answer.
+**Accepted (local), as carried, 2026-12-01.** Asked directly whether to accept B1 locally — with the question stating that it is not green on its own commit (three device tests that already failed before B1 and were corrected later at `1b7d245`), that the stack on top of it is green, and that decision 5-4 is only half built — the owner answered: "Accept as carried". The alternatives offered — require green on B1's own branch first; not yet — were not chosen.
+
+| | |
+|---|---|
+| Accepted | PR #230 head `56bdd82`, as carried in the stack (evidence of green: `0f36525`, 4426 passed locally, 4425 in CI) |
+| Retained on the record | the three failing tests on `56bdd82` itself and their correction at `1b7d245`; 5-4 built in part (H2); H3; 5-6b, 5-20, 5-13; the findings and engineering items of §4; every NOT RUN entry |
+| Does not give | hosted acceptance, merge, application of migration `0028` to any shared database, deployment, `choices` activation |
