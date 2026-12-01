@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | **Authorised by the owner on 2026-12-01 (V0). Not yet executed. Provider behaviour: NOT RUN.** |
+| Status | **Authorised by the owner on 2026-12-01 (V0). Not yet executed. Provider behaviour: NOT RUN.** On 2026-12-02 the owner chose the tunnel for step S4: "Install cloudflared" — installed with Homebrew, run as a temporary quick tunnel (no account, random address) only while the checks run, then stopped. The run still waits for the owner's test key, webhook secret and plans (S1, S2, S5) |
 | Purpose | Every M8-Rb rule that depends on what Razorpay does is listed here with the observation that would confirm it. A rule is built only after its checks have a recorded result |
 | Reads with | `M8-Rb-plan.md` (the rules R1–R14 and the batches), `M8-Rb-decision-table.md` |
 | Revised | 2026-12-01, after the second forwarded review: A1 and A3 corrected; V0 states the recommended set-up; E5 extended |
