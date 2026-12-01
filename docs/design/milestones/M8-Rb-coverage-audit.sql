@@ -1,6 +1,13 @@
 -- M8-Rb coverage audit. READ ONLY. Counts only: no ids, no emails, no names.
 -- Purpose: how much evidence of payment the database holds for its subscriptions.
--- "No payment record" below means EVIDENCE UNAVAILABLE. It does NOT mean unpaid.
+-- It MEASURES EVIDENCE GAPS. It cannot certify that anything is ready to activate.
+-- Labels are provisional:
+--   "candidate coverage record" = a captured payment record whose stored interval
+--     contains now. NOT verified here: the tier that payment bought (not stored),
+--     or that it was a billing-cycle payment and not a mandate authorisation.
+--   "no payment record" = EVIDENCE UNAVAILABLE. It does NOT mean unpaid.
+--   "created checkout" = a subscription row in status created. Whether a payment
+--     exists for it at the provider is not known from this database.
 -- Run by the owner; the whole file runs inside one read-only transaction.
 --   psql "$DATABASE_URL" -X -f M8-Rb-coverage-audit.sql
 BEGIN TRANSACTION READ ONLY;
@@ -16,7 +23,7 @@ FROM user_subscription
 GROUP BY 1, 2, 3
 ORDER BY 1 DESC, 2, 3;
 
-\echo 'A2. Live current subscriptions: what the payment records say about now'
+\echo 'A2. Live current subscriptions: candidate coverage records for now (provisional)'
 WITH live AS (
     SELECT id, status, tier, billing_period_end, created_at
     FROM user_subscription
@@ -30,7 +37,7 @@ WITH live AS (
                  AND access_effect = 'none'
                  AND billing_period_start <= now()
                  AND billing_period_end > now()
-           ) AS covering_now
+           ) AS candidates_now
     FROM subscription_charge
     WHERE user_subscription_id IS NOT NULL
     GROUP BY 1
@@ -38,8 +45,8 @@ WITH live AS (
 SELECT live.status,
        live.tier,
        CASE
-           WHEN coalesce(per_sub.covering_now, 0) > 0 THEN '1 covered in the record'
-           WHEN coalesce(per_sub.records, 0) > 0      THEN '2 has payment records, none covering now'
+           WHEN coalesce(per_sub.candidates_now, 0) > 0 THEN '1 candidate coverage record for now'
+           WHEN coalesce(per_sub.records, 0) > 0        THEN '2 has payment records, no candidate for now'
            ELSE '3 no payment record (evidence unavailable, NOT unpaid)'
        END AS record_says,
        (live.billing_period_end IS NOT NULL AND live.billing_period_end <= now()) AS stored_period_elapsed,
@@ -77,7 +84,7 @@ WHERE s.is_current
 GROUP BY 1, 2
 ORDER BY 1, 2;
 
-\echo 'A5. Unpaid checkouts still current, by age'
+\echo 'A5. Created checkouts still current, by age'
 SELECT CASE
            WHEN created_at > now() - interval '1 hour'  THEN '1 under 1 hour'
            WHEN created_at > now() - interval '1 day'   THEN '2 under 1 day'
@@ -91,7 +98,7 @@ WHERE is_current AND status = 'created'
 GROUP BY 1, 2
 ORDER BY 1, 2;
 
-\echo 'A6. Ended subscriptions with a payment record whose interval is still ahead'
+\echo 'A6. Ended subscriptions with a candidate coverage record whose interval is still ahead'
 SELECT s.status, s.tier, count(DISTINCT s.id) AS subscriptions
 FROM user_subscription s
 JOIN subscription_charge c ON c.user_subscription_id = s.id

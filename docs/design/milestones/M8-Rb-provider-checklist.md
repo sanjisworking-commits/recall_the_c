@@ -90,7 +90,7 @@ Date; "Test mode"; the request (method and path, never the key); the fields of i
 
 | # | What to find out | The documentation says | Test | Rule it gates |
 |---|---|---|---|---|
-| F1 | Upgrade now, downgrade at cycle end: status, dates, `has_scheduled_changes`, what is charged | `schedule_change_at` `now` or `cycle_end`; updates are allowed only in `authenticated` or `active` | Update a freshly authenticated test subscription each way | unchanged behaviour; confirms the locked rule |
+| F1 | Upgrade now, downgrade at cycle end: status, dates, `has_scheduled_changes`, what is charged | `schedule_change_at` `now` or `cycle_end`; updates are allowed only in `authenticated` or `active` | Update a freshly authenticated test subscription each way; **record whether an upgrade takes a payment at once, and if so its invoice and interval, or none until the next cycle** | unchanged behaviour; confirms the locked rule. **Decision D5-b (plan §7) is taken only after this observation** |
 | F2 | **Subscriptions paid by UPI or e-mandate cannot be updated** | "subscriptions cannot be updated when payment mode is UPI"; the same for emandate | Check which payment methods checkout offers for the application's plans; attempt an update on a UPI-authorised test subscription if one can be made | A finding outside the four priorities: if checkout offers UPI, the application's "Change plan" fails for those subscribers. Recorded for decision |
 | F3 | Test-mode limit | "You cannot test the update subscription feature if any test charges" were made beyond the authorisation payment; test card tokens are valid for 3 days | plan the order of checks accordingly | — |
 
