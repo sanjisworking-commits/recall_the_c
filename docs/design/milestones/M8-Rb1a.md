@@ -9,6 +9,7 @@
 | Flags | `PLAYGROUND_TIER_MODEL` `monthly` (default). Nothing in this batch reads the flag |
 | Provider | **mocked in every test. Provider behaviour: NOT RUN.** No item here depends on a provider observation |
 | Held | Rb-1b, Rb-2, Rb-3, D5-b, D-G2; merge, deployment, every shared-database migration, `choices` activation |
+| Follow-up | 2026-12-02, branch `pg-m8rb1a-determinism` (from `3a33d8b`): observations O2 and O3 corrected in tests and tooling only — §6.2. Not part of the candidate above; not accepted |
 
 ## 1. What was approved and what was built
 
@@ -129,6 +130,38 @@ Carried, with why it still applies: the accepted M8-S and M8-Ra evidence (captur
 | Browser zoom, accessibility scan, screen reader, Playwright-gated tests | no page changed; carried as NOT RUN from M8-Ra |
 | Load: many abandoned events, many workers | bounded by design (limits in §2); not measured |
 
+### 6.2 Follow-up of 2026-12-02 — observations O2 and O3 corrected, in tests and tooling only
+
+Made on branch `pg-m8rb1a-determinism`, cut from this branch at `3a33d8b`: `025dac3` (tests), `ffe83ad` and `23c48f5` (tooling under `docs/`). **No file under `src/` differs from `3a33d8b`.** These commits are not part of the candidate verified above at `d4fc43b`, and §6 and §6.1 are kept as written. Nothing in this section is an acceptance. Commands, files and the full account: `proto-comparison-2026-10-19/m8rb1a/determinism/README.md`.
+
+| # | Check | Commit | Date | Result |
+|---|---|---|---|---|
+| L2 | Full suite, local (`-m "not integration"`), tracked files as committed, run twice | `23c48f5` | 2026-12-02 | **4483 passed, 164 skipped, 22 deselected, 0 failed** both times (795 s beside the read-back runs, 821 s beside row S; alone the suite takes about 510 s) |
+| T | `test_f11_overdue_legend_matches_the_month_grid` at simulated dates (`m8/tools/sweep_test_dates.py`) | `23c48f5` | 2026-12-02 | **passed at each of 487 consecutive dates** (2026-12-01 to 2028-03-31), at 64 month-edge moments at night and at 8 moments under `TZ=UTC`; skipped at none. As it was at `3a33d8b`: skipped at 32 of the 487 — every 1st and 2nd |
+| TM | Mutation check of that test | `23c48f5` | 2026-12-02 | 5 of 5 removed safeguards caught, on a simulated 1st and on a 16th. The test as it was caught none on the 1st and 3 of 5 on the 16th |
+| R2 | Page read-back with `readback_m8.py --tick-saves`, six runs | `23c48f5` | 2026-12-02 | **one result: six byte-identical files**, with the same 364 rows as the spaced wrapper of §6.1 — in 22 s instead of 181 s. Ten runs on the real clock gave five different results |
+| R3 | The accepted M8-Ra head `5385030` against this branch, both read with `--tick-saves` | `5385030`, `23c48f5` | 2026-12-02 | **362 identical, 0 changed, 0 in one only** — row R again |
+| S | Full suite with every stamp of the two Playground stores one second later than the last (`determinism/tools/playground_tick_plugin.py`) | `23c48f5` | 2026-12-02 | 4483 passed, 164 skipped, 22 deselected, 0 failed, as row L2: **no test depends on two saves sharing a second** |
+
+**How the counts follow from row L.** The Calendar test that skipped on the 2nd now passes: 4482 + 1 = 4483 passed, 165 − 1 = 164 skipped, 22 deselected as before. The 164: 155 need Playwright, 9 need corpus files that are not present.
+
+**O3 — what was wrong, what changed.** The test seeds a review missed two days ago and reads the current month's Calendar; on the 1st and 2nd that day is on the previous month's page, and the test skipped itself. It now reads the month page that holds the day (`/calendar?year=&month=`), and the default page from the 3rd on, as before. Rewriting it showed that **two of its checks had never depended on an overdue item, on any date**: the week check and the phone check were satisfied by the legends, which are on every page. They now read the missed day's own column in the week that holds it — the week before today's on a Sunday or Monday — and its own cell in the phone grid. No assertion was removed. No other `pytest.skip` in the suite reads a date: the 68 that remain depend on data and corpus files or on the Postgres test URL.
+
+**O2 — what was wrong, what changed.** Confirmed by stamping one store at a time: the roster lists laws by the second each was added, tie broken by law id, and the tool's saves usually share a second and sometimes straddle two. `readback_m8.py --tick-saves` stamps every save one second after the one before — only the stamp functions of the two Playground stores are replaced — so the order is the order of the saves on every run. Without the option the tool is as it was, row for row. The tool also records how its saves were stamped, the diff says when two read-backs were not made the same way, and the tool file can read an older checkout whose own copy has no such option (how row R3 read `5385030`). The variation is wider than §6.1 recorded: it reaches `choices` states and read-only homes too — 34 rows could flip, the home of 22 state × model combinations and the Manage laws of 12.
+
+**The application's ordering is not changed. An opinion, since one was asked for.** For the roster nothing is left to make explicit: `ORDER BY created_at ASC, law_id ASC` (and `chosen_at ASC, law_id ASC` for the Free ledger) is a total order, so two laws with one stored add-time are listed by law id, the same on every render. The unstable part was the tool. Two things for the programme to decide, neither touched:
+
+1. *Real accounts do hold laws with one stored add-time.* Confirming a carry-forward writes every kept law's row with a single stamp (`roster/repository.py`, `_write_rollover_decision`). Checked directly on the local store, through the roster service: three laws added in the order 7, 2, 5 and carried forward together come back for the next month with one stamp, in the order 2, 5, 7 (the page itself was not rendered for this). So O2's "no real account is affected" is true of the read-back's variation, not of shared add-times as such: after a carry-forward the cards are in law-id order, not in the order the laws were added. Whether that is the wanted order is a product question; if it is not, the change belongs in the application, and the page read-back would show it.
+2. *The overlay store's lists have no tie-break* (`playground/repository.py`, `ORDER BY added_at ASC`, twice; the same in `playground/postgres.py`). No page was seen to depend on it — in every state probed the home's order followed the roster store alone — and two overlay rows with one `added_at` need two adds within one second. But Postgres promises no order among ties; `, law_id ASC` there would make those lists total. A hardening note, not a defect observed.
+
+**Found while doing this, not changed** (README §3 beside the evidence).
+
+- *N1 — a read-back is tied to the day, and the half of the day, it is made in.* The pages carry dates; the tool's "today" is the UTC date and the Playground's is the Asia/Kolkata date, so before 05:30 IST the seeded scenario is a different one. The read-backs of row R were made before 05:30 IST; the same source read at 09:17 IST differs from them in 96 body hashes, and the time of day accounts for all of it (read again with the clock shifted to 01:30 IST: 362 identical). **Row R is unaffected** — both its sides were read in one sitting — but both sides of any comparison must be.
+- *N2 — a date-conditional `or`* in `test_halted_calendar_screen9.py` and `test_expired_calendar_screen9.py` (`…canonical_month_uses_live_state`): on a month's last day the check that a scheduled chip is drawn cannot fail. Tried without committing: with the `or …` removed both tests pass at five month ends and three other dates; the chip's link is already checked on that day, its class is not.
+- *N3 — three Playwright-gated capture tests* guard three assertions with a date-conditional block; they do not run here.
+
+**Not run for this follow-up:** CI (the branch is not pushed); the Postgres integration modules; the Playwright-gated tests.
+
 ## 7. Differences from the plan's wording, and limits
 
 | # | Plan (R14) | Built | Why |
@@ -140,8 +173,8 @@ Carried, with why it still applies: the accepted M8-S and M8-Ra evidence (captur
 | D5 | — | the replay of a `charged` event reads the payment from the provider rather than from the delivery, so its recorded status is the payment's current one | provider truth; whether the two can differ is provider checklist E1 |
 | D6 | — | `_resubscribe` (re-reading a terminal row that is still current before a new subscription) is not put under the lock | the shape is the synthetic one of H1; left for R13 / Rb-3 |
 | O1 | — | **Observation, not changed:** provider deliveries are handled on the application's event loop — the delivery's own provider requests run there, as before this batch. Only the new reclaim passes run off it when hosted | pre-existing; moving delivery handling off the loop is a hardening matter, not R14 |
-| O2 | — | **Observation, not changed:** the order of two laws on the Playground home and Manage laws depends on whether they were added in the same second (§6.1) | pre-existing; no real account is affected, the read-back tool is. Making the order explicit, or spacing the tool's saves for good, is for the programme to decide |
-| O3 | — | **Observation, not changed:** `test_f11_overdue_legend_matches_the_month_grid` does not run on the 1st and 2nd of a month (§6). It is a skip, not a failure, and it is the suite's own; but on those days the Calendar's overdue legend is unverified | pre-existing (M6); a member of the date-dependence family corrected in M8-S, which looked for failures, not skips |
+| O2 | — | **Observation, not changed:** the order of two laws on the Playground home and Manage laws depends on whether they were added in the same second (§6.1) | pre-existing; no real account is affected, the read-back tool is. Making the order explicit, or spacing the tool's saves for good, is for the programme to decide. **2026-12-02:** the tool can now stamp its saves a second apart (`--tick-saves`, §6.2); the application is unchanged, and "no real account is affected" is qualified there — carried-forward laws share one stamp |
+| O3 | — | **Observation, not changed:** `test_f11_overdue_legend_matches_the_month_grid` does not run on the 1st and 2nd of a month (§6). It is a skip, not a failure, and it is the suite's own; but on those days the Calendar's overdue legend is unverified | pre-existing (M6); a member of the date-dependence family corrected in M8-S, which looked for failures, not skips. **2026-12-02:** corrected on the follow-up branch (§6.2); the test runs on every date |
 | D7 | — | when checkout completion is refused because the lock stayed busy, the checkout page shows "Checkout could not be verified" and does not retry; the subscription is activated by the provider event all the same | making the page wait or retry is a page change, outside this batch. Recorded for Rb-1b / Rb-2, where the billing page's unconfirmed states are designed (R11: "We're confirming your payment") |
 
 ## 8. Before any deployment (none is asked for)
@@ -157,6 +190,7 @@ Prepared for the owner; **no acceptance is recorded**.
 
 - The approved scope is complete: M-9, M-13, the support message, the pinned safeguards, the deterministic tests.
 - Open against it: D1–D7 and the observations O1–O3 of §7; the NOT RUN rows of §6; the schedule (D2) and the migration, which are deployment matters.
+- O2 and O3 have a follow-up on `pg-m8rb1a-determinism` (§6.2): tests and tooling only, waiting for review like the rest. The candidate does not depend on it.
 - Not changed by acceptance: Rb-1b, Rb-2, Rb-3, D5-b and D-G2 stay held; the plan as a whole stays unapproved; the activation blockers H2, H3, 5-6b, 5-13 stand.
 
 ## 10. Owner sign-off

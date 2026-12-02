@@ -1,0 +1,59 @@
+{
+ "tests": [
+  "tests/test_calendar_family.py::test_f11_overdue_legend_matches_the_month_grid"
+ ],
+ "tz": "machine",
+ "moments": {
+  "from": "2026-12-01",
+  "to": "2028-03-31",
+  "at": "10:00:00+05:30"
+ },
+ "count": 487,
+ "all_passed": 487,
+ "skipped_at": [],
+ "failed_at": [],
+ "weekdays_seen": [
+  "Fri",
+  "Mon",
+  "Sat",
+  "Sun",
+  "Thu",
+  "Tue",
+  "Wed"
+ ],
+ "days_of_month_seen": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+  29,
+  30,
+  31
+ ],
+ "dates_seen_in_tests": "one per moment",
+ "not_all_passed": []
+}

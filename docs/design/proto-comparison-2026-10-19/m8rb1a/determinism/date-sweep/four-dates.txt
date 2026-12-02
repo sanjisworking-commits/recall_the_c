@@ -1,0 +1,25 @@
+# test_f11_overdue_legend_matches_the_month_grid at commit 23c48f5d (test as committed in 025dac3), 2026-12-02 09:26 IST
+
+$ PYTHONPATH=src .venv/bin/python -m pytest -rA -p no:cacheprovider tests/test_calendar_family.py::test_f11_overdue_legend_matches_the_month_grid      # the real clock: 2026-12-02, a 2nd
+PASSED tests/test_calendar_family.py::test_f11_overdue_legend_matches_the_month_grid
+========================= 1 passed, 1 warning in 1.24s =========================
+
+$ FAKE_NOW=2027-01-01T10:00:00+05:30 PYTHONPATH=src:docs/design/proto-comparison-2026-10-19/m8/tools .venv/bin/python -m pytest -p fakedate_plugin -rA -p no:cacheprovider tests/test_calendar_family.py::test_f11_overdue_legend_matches_the_month_grid
+fakedate: clock shifted to 2027-01-01T10:00:00.087452+05:30 (date.today() = 2027-01-01)
+PASSED tests/test_calendar_family.py::test_f11_overdue_legend_matches_the_month_grid
+============================== 1 passed in 0.90s ===============================
+
+$ FAKE_NOW=2027-01-02T10:00:00+05:30 PYTHONPATH=src:docs/design/proto-comparison-2026-10-19/m8/tools .venv/bin/python -m pytest -p fakedate_plugin -rA -p no:cacheprovider tests/test_calendar_family.py::test_f11_overdue_legend_matches_the_month_grid
+fakedate: clock shifted to 2027-01-02T10:00:00.087524+05:30 (date.today() = 2027-01-02)
+PASSED tests/test_calendar_family.py::test_f11_overdue_legend_matches_the_month_grid
+============================== 1 passed in 0.88s ===============================
+
+$ FAKE_NOW=2027-01-16T10:00:00+05:30 PYTHONPATH=src:docs/design/proto-comparison-2026-10-19/m8/tools .venv/bin/python -m pytest -p fakedate_plugin -rA -p no:cacheprovider tests/test_calendar_family.py::test_f11_overdue_legend_matches_the_month_grid
+fakedate: clock shifted to 2027-01-16T10:00:00.080079+05:30 (date.today() = 2027-01-16)
+PASSED tests/test_calendar_family.py::test_f11_overdue_legend_matches_the_month_grid
+============================== 1 passed in 0.88s ===============================
+
+$ FAKE_NOW=2027-01-31T10:00:00+05:30 PYTHONPATH=src:docs/design/proto-comparison-2026-10-19/m8/tools .venv/bin/python -m pytest -p fakedate_plugin -rA -p no:cacheprovider tests/test_calendar_family.py::test_f11_overdue_legend_matches_the_month_grid
+fakedate: clock shifted to 2027-01-31T10:00:00.088924+05:30 (date.today() = 2027-01-31)
+PASSED tests/test_calendar_family.py::test_f11_overdue_legend_matches_the_month_grid
+============================== 1 passed in 0.89s ===============================

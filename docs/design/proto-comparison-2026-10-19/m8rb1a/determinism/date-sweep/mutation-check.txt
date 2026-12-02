@@ -1,0 +1,11 @@
+# 2026-12-02 09:30 IST, commit 23c48f5d; old test from 3a33d8b
+$ PYTHONPATH=src .venv/bin/python docs/design/proto-comparison-2026-10-19/m8rb1a/determinism/tools/mutate_overdue_test.py
+                                                                 new test, 1st  new test, 16th   old test, 1st  old test, 16th
+nothing removed                                                         passed          passed         skipped          passed
+M1 month grid: a missed review's chip is not marked overdue             FAILED          FAILED         skipped          FAILED
+M2 week view: a missed review's card is 'due', never 'overdue'          FAILED          FAILED         skipped          passed
+M3 phone grid: a missed day's bar is 'due', never 'overdue'             FAILED          FAILED         skipped          passed
+M4 toolbar legend: no Overdue item                                      FAILED          FAILED         skipped          FAILED
+M5 month grid: the review due today is marked overdue too               FAILED          FAILED         skipped          FAILED
+every file written back; git status of src/: clean
+exit 0

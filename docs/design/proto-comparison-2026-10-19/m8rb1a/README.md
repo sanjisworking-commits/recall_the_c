@@ -11,6 +11,7 @@ There are no screenshots: this batch changes no page. The evidence is a read-bac
 | `readback-spaced-candidate-d4fc43b/` | the Rb-1a head (source `fa5b058`, tests `d4fc43b`), read the same way the same day |
 | `readback-spaced-diff.json` | `m8/tools/diff_readback_m8.py` over the two: **362 page rows identical, 0 changed, 0 in one only** |
 | `unspaced-runs/diff-run1-d4fc43b.json`, `diff-run2-d4fc43b.json` | the same comparison from two runs of the tool *without* the spacing, each reporting two rows whose body differs and no recorded field does |
+| `determinism/` | **follow-up of 2026-12-02** (branch `pg-m8rb1a-determinism`, tests and tooling only): the two determinism observations O2 and O3 — its own README |
 
 Both read-backs are served by the application's own test client from a throwaway local database. No provider call is made and no hosted environment is read.
 
@@ -33,3 +34,10 @@ Both read-backs are served by the application's own test client from a throwaway
 So the variation belongs to the read-back tool's speed, not to this batch: its saves usually fall inside one second and sometimes straddle two. A person cannot add two laws within a second, so the order with the saves apart is the one real accounts have, and that is the order the spaced read-back compares.
 
 Not changed here: `readback_m8.py` itself, and the pages' ordering. Whether the ordering of two laws added in the same second should be made explicit is recorded in `M8-Rb1a.md` §7 as an observation for the programme; earlier comparisons made with the unspaced tool (M8-Ra) reported no difference and are not affected by this note, but a future unexplained two-row difference on these pages should be checked against it first.
+
+## Follow-up, 2026-12-02
+
+`readback_m8.py` now has `--tick-saves`: every save is stamped one second after the one before, which gives the same rows as the spaced wrapper on every run in about 22 seconds (`determinism/README.md` §2). Two things found there qualify what is written above:
+
+- the variation is not confined to one `monthly` state's two pages: it reaches `choices` states and read-only homes as well;
+- the two read-backs in this folder were made before 05:30 IST (`captured_on` 2026-12-01), when the tool's day (UTC) and the Playground's (Asia/Kolkata) differ. The same source read later that morning differs from them in 96 body hashes for that reason alone (`determinism/README.md` §3, N1). Their comparison with each other stands: both were read in one sitting.

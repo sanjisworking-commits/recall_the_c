@@ -1,0 +1,196 @@
+{
+ "made_on": "2026-12-02, 09:05-09:36 IST, one machine (Asia/Kolkata)",
+ "rows_sha256": "SHA-256 of the rows alone (JSON, sorted keys): equal for two runs exactly when every recorded field of every row is equal",
+ "runs": [
+  {
+   "run": "tick-1",
+   "how": "this branch, --tick-saves",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "2dbf86e2213d82b9fe797d1a379a9ce07d66012aac2cf032bf7a75d343cdd51d",
+   "rows_sha256": "a57718c53b0f5670e30dbfa1b474c1a47874e447ef02ec8d45fc932de33bd415"
+  },
+  {
+   "run": "tick-2",
+   "how": "this branch, --tick-saves",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "2dbf86e2213d82b9fe797d1a379a9ce07d66012aac2cf032bf7a75d343cdd51d",
+   "rows_sha256": "a57718c53b0f5670e30dbfa1b474c1a47874e447ef02ec8d45fc932de33bd415"
+  },
+  {
+   "run": "tick-3",
+   "how": "this branch, --tick-saves",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "2dbf86e2213d82b9fe797d1a379a9ce07d66012aac2cf032bf7a75d343cdd51d",
+   "rows_sha256": "a57718c53b0f5670e30dbfa1b474c1a47874e447ef02ec8d45fc932de33bd415"
+  },
+  {
+   "run": "tick-4",
+   "how": "this branch, --tick-saves",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "2dbf86e2213d82b9fe797d1a379a9ce07d66012aac2cf032bf7a75d343cdd51d",
+   "rows_sha256": "a57718c53b0f5670e30dbfa1b474c1a47874e447ef02ec8d45fc932de33bd415"
+  },
+  {
+   "run": "tick-5",
+   "how": "this branch, --tick-saves",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "2dbf86e2213d82b9fe797d1a379a9ce07d66012aac2cf032bf7a75d343cdd51d",
+   "rows_sha256": "a57718c53b0f5670e30dbfa1b474c1a47874e447ef02ec8d45fc932de33bd415"
+  },
+  {
+   "run": "tick-6",
+   "how": "this branch, --tick-saves",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "2dbf86e2213d82b9fe797d1a379a9ce07d66012aac2cf032bf7a75d343cdd51d",
+   "rows_sha256": "a57718c53b0f5670e30dbfa1b474c1a47874e447ef02ec8d45fc932de33bd415"
+  },
+  {
+   "run": "real-1",
+   "how": "this branch, real clock (the default)",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "real clock",
+   "rows": 364,
+   "file_sha256": "4378f0d93f62af6ad232e638497124548f88b6ad1702b3a7d7453bffb4551412",
+   "rows_sha256": "b49e6a32fcb4ee63db8cf9125de3a0b216dd0e237004b8b24917701e4fa34f07"
+  },
+  {
+   "run": "real-2",
+   "how": "this branch, real clock (the default)",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "real clock",
+   "rows": 364,
+   "file_sha256": "4378f0d93f62af6ad232e638497124548f88b6ad1702b3a7d7453bffb4551412",
+   "rows_sha256": "b49e6a32fcb4ee63db8cf9125de3a0b216dd0e237004b8b24917701e4fa34f07"
+  },
+  {
+   "run": "real-3",
+   "how": "this branch, real clock (the default)",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "real clock",
+   "rows": 364,
+   "file_sha256": "4378f0d93f62af6ad232e638497124548f88b6ad1702b3a7d7453bffb4551412",
+   "rows_sha256": "b49e6a32fcb4ee63db8cf9125de3a0b216dd0e237004b8b24917701e4fa34f07"
+  },
+  {
+   "run": "real-4",
+   "how": "this branch, real clock (the default)",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "real clock",
+   "rows": 364,
+   "file_sha256": "c2deed5b54ae96cb3fc674dfa15ac16bc4fc9a612a8ade6499bac50e0a2a62d9",
+   "rows_sha256": "698793163673b63932e8a27295c04f8dbb3cb41a0f8d7a2cbd7f7415193f18a9"
+  },
+  {
+   "run": "real-5",
+   "how": "this branch, real clock (the default)",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "real clock",
+   "rows": 364,
+   "file_sha256": "4378f0d93f62af6ad232e638497124548f88b6ad1702b3a7d7453bffb4551412",
+   "rows_sha256": "b49e6a32fcb4ee63db8cf9125de3a0b216dd0e237004b8b24917701e4fa34f07"
+  },
+  {
+   "run": "real-6",
+   "how": "this branch, real clock (the default)",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "real clock",
+   "rows": 364,
+   "file_sha256": "960c6fec8056e0430ef93e172e6e94e093f85ae7ca2c388c3bdb448e1217121f",
+   "rows_sha256": "6887f7b3b88ed0dbf5cd23e0ee3c662a24b81ecce065fa144671a80144290b2f"
+  },
+  {
+   "run": "real-7",
+   "how": "this branch, real clock (the default)",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "real clock",
+   "rows": 364,
+   "file_sha256": "4378f0d93f62af6ad232e638497124548f88b6ad1702b3a7d7453bffb4551412",
+   "rows_sha256": "b49e6a32fcb4ee63db8cf9125de3a0b216dd0e237004b8b24917701e4fa34f07"
+  },
+  {
+   "run": "spaced-1",
+   "how": "this branch, real clock with a 1.1 s pause before each save (m8rb1a/tools/readback_spaced.py)",
+   "commit_read": "23c48f5d",
+   "captured_on": "2026-12-02",
+   "save_stamps": "real clock",
+   "rows": 364,
+   "file_sha256": "bc8228746e11f1afc681d5a1ed6183388942dc93b6733d4fb866b21f4c6358a7",
+   "rows_sha256": "a57718c53b0f5670e30dbfa1b474c1a47874e447ef02ec8d45fc932de33bd415"
+  },
+  {
+   "run": "baseline-5385030-tick-1",
+   "how": "accepted M8-Ra head, read from worktree pg-m8ra with this branch's tool file, --tick-saves",
+   "commit_read": "53850307",
+   "captured_on": "2026-12-02",
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "c70f2fdf980ede71dacf7710a395a4a0db05a1127b39f1354380056c090a67b0",
+   "rows_sha256": "a57718c53b0f5670e30dbfa1b474c1a47874e447ef02ec8d45fc932de33bd415"
+  },
+  {
+   "run": "baseline-5385030-tick-2",
+   "how": "accepted M8-Ra head, read from worktree pg-m8ra with this branch's tool file, --tick-saves",
+   "commit_read": "53850307",
+   "captured_on": "2026-12-02",
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "c70f2fdf980ede71dacf7710a395a4a0db05a1127b39f1354380056c090a67b0",
+   "rows_sha256": "a57718c53b0f5670e30dbfa1b474c1a47874e447ef02ec8d45fc932de33bd415"
+  },
+  {
+   "run": "unmodified-tool-real-1",
+   "how": "the tool as it was at 3a33d8b, real clock (09:05 IST, before any change)",
+   "commit_read": "3a33d8b6",
+   "captured_on": "2026-12-02",
+   "save_stamps": "not recorded",
+   "rows": 364,
+   "file_sha256": "30a907155d05ef7c78783e6020502fd6b9f02e3b3ac66145df5438f9bf591443",
+   "rows_sha256": "6dc41783e839f5d635b1d70cd9683367547c941da2ddeb5ec31626342995934a"
+  },
+  {
+   "run": "unmodified-tool-real-2",
+   "how": "the tool as it was at 3a33d8b, real clock (09:35 IST, from worktree pg-m8rb1a)",
+   "commit_read": "3a33d8b6",
+   "captured_on": "2026-12-02",
+   "save_stamps": "not recorded",
+   "rows": 364,
+   "file_sha256": "962978fe4a964df331cb85035a52004629f2bb7137f3d4b8f77071c687392e97",
+   "rows_sha256": "b49e6a32fcb4ee63db8cf9125de3a0b216dd0e237004b8b24917701e4fa34f07"
+  },
+  {
+   "run": "unmodified-tool-real-3",
+   "how": "the tool as it was at 3a33d8b, real clock (09:35 IST, from worktree pg-m8rb1a)",
+   "commit_read": "3a33d8b6",
+   "captured_on": "2026-12-02",
+   "save_stamps": "not recorded",
+   "rows": 364,
+   "file_sha256": "a09c5b85a623d8173e8d773cc85c475b7aa6603e5850c49dbfd665353fe9900e",
+   "rows_sha256": "018ad98a6e336df5a5cffa6f54a340026fe3f5268221607d51868fc1a46c2a28"
+  }
+ ]
+}
