@@ -361,38 +361,85 @@ def test_f10_material_and_attachments_are_private_to_their_account(tmp_path: Pat
 # --------------------------------------------------------------------------- #
 # F11 — the Overdue legend item matches what the month grid renders            #
 # --------------------------------------------------------------------------- #
+def _desktop_grid(html: str) -> str:
+    return _main(html).split('class="calendar-grid"', 1)[1].split("cal-si-panel", 1)[0]
+
+
+def _for_day(block: str, day: date, until: str) -> str:
+    """What `block` renders for one day: from that day's `data-date` up to `until`."""
+    marker = f'data-date="{day.isoformat()}"'
+    assert block.count(marker) == 1, (marker, block.count(marker))
+    return block.split(marker, 1)[1].split(until, 1)[0]
+
+
 def test_f11_overdue_legend_matches_the_month_grid(tmp_path: Path) -> None:
+    # Runs on every date (corrected 2026-12-02). The review missed two days ago is on the
+    # previous month's page on the 1st and 2nd of a month, where this test used to skip
+    # itself, and in the previous week on a Sunday or Monday. Each item is therefore read
+    # where its own day is drawn: the month page, the week and the phone cell that hold it.
     today = date.today()
-    if today.day < 3:
-        pytest.skip("needs a past day in the current month")
+    missed = today - timedelta(days=2)
     client = _client(tmp_path, "free")
     eng = client.app.state.engine.for_user(USER)
     eng.repo.upsert_progress(USER, unit_id="article-14", status="review", times_completed=1,
-                             last_completed=today - timedelta(days=5), next_revision=today - timedelta(days=2), interval_days=3)
+                             last_completed=today - timedelta(days=5), next_revision=missed, interval_days=3)
     eng.repo.upsert_progress(USER, unit_id="article-21", status="review", times_completed=1,
                              last_completed=today - timedelta(days=1), next_revision=today, interval_days=1)
     eng._invalidate_progress_cache()
-    html = client.get("/calendar").text
-    main = _main(html)
-    grid = main.split('class="calendar-grid"', 1)[1].split("cal-si-panel", 1)[0]
-    chips = re.findall(r'<a\s+class="calendar-chip ([^"]+)"[^>]*href="/learn/(article-14|article-21)"', grid)
-    classes: dict[str, list[str]] = {}
-    for cls, unit in chips:  # a row draws its memorized chip, its due chip and the projected rungs
-        classes.setdefault(unit, []).append(cls)
-    assert "is-due is-overdue" in classes["article-14"], classes
-    assert "is-due" in classes["article-21"] and not any("is-overdue" in c for c in classes["article-21"]), classes
-    legend = main.split('class="cal-si-legend"', 1)[1].split("</div>", 1)[0]
-    assert 'calendar-swatch is-overdue' in legend and 'calendar-swatch is-due"' in legend
-    # the Auto Plan "Review" item is listed exactly when the grid draws a review-capacity chip
-    assert ("is-review-capacity" in legend) is ("is-review-capacity" in grid)
+    html = client.get("/calendar").text  # the month that holds today
+    # the month that holds the missed day: the same page from the 3rd on, the previous month's before
+    same_page = (missed.year, missed.month) == (today.year, today.month)
+    missed_html = html if same_page else client.get(f"/calendar?year={missed.year}&month={missed.month}").text
+
+    def chip_classes(page: str) -> dict[str, list[str]]:
+        classes: dict[str, list[str]] = {}
+        chips = re.findall(r'<a\s+class="calendar-chip ([^"]+)"[^>]*href="/learn/(article-14|article-21)"', _desktop_grid(page))
+        for cls, unit in chips:  # a row draws its memorized chip, its due chip and the projected rungs
+            classes.setdefault(unit, []).append(cls)
+        return classes
+
+    # the missed review is the overdue chip, in its own day's cell
+    missed_classes = chip_classes(missed_html)
+    assert "is-due is-overdue" in missed_classes["article-14"], missed_classes
+    missed_cell = _for_day(_desktop_grid(missed_html), missed, 'class="calendar-cell')
+    assert re.search(r'<a\s+class="calendar-chip is-due is-overdue"\s+href="/learn/article-14"', missed_cell), missed_cell
+    # the review due today is a due chip in today's cell, and overdue nowhere
+    today_classes = chip_classes(html)
+    assert "is-due" in today_classes["article-21"], today_classes
+    today_cell = _for_day(_desktop_grid(html), today, 'class="calendar-cell')
+    assert re.search(r'<a\s+class="calendar-chip is-due"\s+href="/learn/article-21"', today_cell), today_cell
+    for classes in (today_classes, missed_classes):
+        assert not any("is-overdue" in c for c in classes.get("article-21", [])), classes
+    for page in ([html] if same_page else [html, missed_html]):
+        legend = _main(page).split('class="cal-si-legend"', 1)[1].split("</div>", 1)[0]
+        assert 'calendar-swatch is-overdue' in legend and 'calendar-swatch is-due"' in legend
+        # the Auto Plan "Review" item is listed exactly when the grid draws a review-capacity chip
+        assert ("is-review-capacity" in legend) is ("is-review-capacity" in _desktop_grid(page))
     css = (ROOT / "src" / "constitution_memorizer" / "web" / "static" / "styles.css").read_text(encoding="utf-8")
     assert ".calendar-chip.is-overdue {" in css and ".calendar-swatch.is-overdue {" in css
-    # the week view names the same day Overdue
-    week = client.get(f"/calendar?view=week&date={today.isoformat()}").text
-    assert "calendar-week-card is-overdue" in week or 'is-overdue"' in week.split('class="calendar-week"', 1)[1]
-    # the phone grid's single bar is the overdue state on that day
-    phone = html.split("revisions-mobile", 1)[1].split("calendar-header", 1)[0]
-    assert "is-overdue" in phone
+
+    # the week view names the same day Overdue: that day's own column, in the week that holds
+    # it. (Until 2026-12-02 this read today's week and accepted any `is-overdue"` after the
+    # week grid began — which the week legend's swatch supplies on every page.)
+    def week_column(day: date) -> str:
+        week = client.get(f"/calendar?view=week&date={day.isoformat()}").text
+        body = week.split('class="calendar-week-body"', 1)[1].split('class="calendar-week-legend"', 1)[0]
+        return _for_day(body, day, 'class="calendar-week-col')
+
+    assert '<a class="calendar-week-card is-overdue" href="/learn/article-14" data-week-state="overdue">' in week_column(missed)
+    today_column = week_column(today)
+    assert '<a class="calendar-week-card is-due" href="/learn/article-21" data-week-state="due">' in today_column
+    assert "is-overdue" not in today_column
+
+    # the phone grid's single bar is the overdue state on that day, and the due state today.
+    # (Until 2026-12-02 this accepted any `is-overdue` in the phone block — which the phone
+    # legend's bar supplies on every page.)
+    def phone_cell(page: str, day: date) -> str:
+        phone = page.split("revisions-mobile", 1)[1].split("calendar-header", 1)[0]
+        return _for_day(phone, day, "</button>")
+
+    assert 'class="cal-m-mark is-overdue"' in phone_cell(missed_html, missed)
+    assert 'class="cal-m-mark is-due"' in phone_cell(html, today)
 
 
 # --------------------------------------------------------------------------- #
