@@ -42,7 +42,10 @@ def main() -> None:
             same.append(key)
         else:
             changed.append({"row": key, "reach": c.get("reach", ""), "body_identical": b.get("main_sha") == c.get("main_sha"), "fields": diffs})
-    report = {"baseline_sha": base_doc.get("sha"), "candidate_sha": cand_doc.get("sha"), "identical_rows": len(same),
+    # how each read-back stamped its saves (`readback_m8.py --tick-saves`); not recorded before 2026-12-02
+    stamps = {"baseline": base_doc.get("save_stamps") or "not recorded", "candidate": cand_doc.get("save_stamps") or "not recorded"}
+    report = {"baseline_sha": base_doc.get("sha"), "candidate_sha": cand_doc.get("sha"), "save_stamps": stamps,
+              "identical_rows": len(same),
               "changed_rows": len(changed), "rows_in_one_only": only, "changed": changed,
               "identical": [list(k) for k in same]}
     if args.out:
@@ -56,6 +59,9 @@ def main() -> None:
     for (state, model), pages in sorted(by_state.items()):
         print(f"  {state:20} {model:8} {', '.join(pages)}")
     print("  (* = body differs but no recorded field does)")
+    if stamps["baseline"] != stamps["candidate"]:
+        print(f'  note: the two read-backs did not stamp their saves the same way (baseline: {stamps["baseline"]}; candidate: {stamps["candidate"]}).\n'
+              "        The order of the law cards on home and roster can differ for that reason alone.")
 
 
 if __name__ == "__main__":
