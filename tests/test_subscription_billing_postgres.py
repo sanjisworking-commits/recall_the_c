@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import os
 import threading
+from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -607,6 +609,201 @@ def test_rb1a_a_redelivery_takes_an_expired_claim_and_not_one_renewed_after_it_r
     assert events.get_event_by_provider_event_id("pgb_redelivered").attempt_count == 3
     charge = charges.get_charge_by_payment_id("pgb_pay_4")
     assert charge is not None and charge.user_subscription_id == row.id
+
+
+def _taken_by_another_worker_pg(pool, event_id: str):
+    """A lease passes, and another worker takes the event over as a reclaim
+    pass does — it lists the event, then claims it — and is still at work."""
+
+    _age_pg(pool, event_id)
+    events = PostgresWebhookEventRepository(pool)
+    stale_before = datetime.now(timezone.utc) - EVENT_CLAIM_LEASE
+    (listed,) = [
+        e
+        for e in events.list_stale_processing(stale_before=stale_before)
+        if e.provider_event_id == event_id
+    ]
+    taken = events.claim_stale(
+        listed.id, expected_attempt=listed.attempt_count, stale_before=stale_before
+    )
+    assert taken is not None
+    return taken
+
+
+def _stored_claim(pool, event_id: str) -> tuple:
+    with pool.connection() as conn:
+        row = conn.execute(
+            "SELECT processing_status, attempt_count, updated_at, provider_payment_id, "
+            "provider_dispute_id FROM subscription_webhook_event WHERE provider_event_id = %s",
+            (event_id,),
+        ).fetchone()
+    return tuple(row)
+
+
+class _HeldUpPool:
+    """A worker's pool. Once ``meanwhile`` is set, the worker is held up as soon
+    as the connection it is using is given back — its statement committed — and
+    ``meanwhile`` is what happens to the database before it runs again."""
+
+    def __init__(self, pool) -> None:
+        self._pool = pool
+        self.meanwhile = None
+        self.held_up = 0
+
+    @contextmanager
+    def connection(self, *args, **kwargs):
+        with self._pool.connection(*args, **kwargs) as conn:
+            yield conn
+        meanwhile, self.meanwhile = self.meanwhile, None
+        if meanwhile is not None:
+            self.held_up += 1
+            meanwhile()
+
+    def __getattr__(self, name):
+        return getattr(self._pool, name)
+
+
+@pytest.mark.parametrize("claim", ["first delivery", "retry of a failed event", "takeover"])
+def test_rb1a_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote(
+    pool, clean_rb1a, claim
+):
+    """On Postgres each claim is one statement that returns what it wrote.
+    Pinned here, so that it stays so: a worker held up for longer than the
+    lease straight after its claim is committed, while another worker takes
+    the event, comes back holding its own attempt — and is refused the outcome,
+    which the worker that holds the event is not."""
+
+    other = PostgresWebhookEventRepository(pool)
+    held_up = _HeldUpPool(pool)
+    mine = PostgresWebhookEventRepository(held_up)
+    # Asked once per process, before any claim: not the statement under test.
+    assert mine.has_reference_columns() is True
+    delivery = dict(
+        provider_event_id="pgb_held_up", event_name="subscription.charged", payload_sha256="aa"
+    )
+    wrote = 1
+    if claim != "first delivery":
+        first, _owned = other.reserve_event(**delivery)
+        if claim == "retry of a failed event":
+            other.mark_event_status(first.id, "failed", error_code="provider", expected_attempt=1)
+        else:
+            _age_pg(pool, "pgb_held_up")
+        wrote = 2
+    theirs: list = []
+    held_up.meanwhile = lambda: theirs.append(_taken_by_another_worker_pg(pool, "pgb_held_up"))
+
+    if claim == "first delivery":
+        held, owned = mine.reserve_event(**delivery)
+    elif claim == "retry of a failed event":
+        held = mine.claim_failed_for_retry("pgb_held_up")
+        owned = held is not None
+    else:
+        held = mine.claim_stale(
+            first.id,
+            expected_attempt=1,
+            stale_before=datetime.now(timezone.utc) - EVENT_CLAIM_LEASE,
+        )
+        owned = held is not None
+
+    assert (held_up.held_up, len(theirs)) == (1, 1)  # the sequence did happen
+    assert owned is True
+    assert (held.processing_status, held.attempt_count) == ("processing", wrote)
+    assert theirs[0].attempt_count == wrote + 1
+    with pytest.raises(WebhookClaimLost):
+        mine.mark_event_status(held.id, "processed", expected_attempt=held.attempt_count)
+    assert _stored_claim(pool, "pgb_held_up")[:3] == (
+        "processing", wrote + 1, theirs[0].updated_at,
+    )  # untouched since the other worker's claim
+    done = other.mark_event_status(
+        theirs[0].id, "processed", expected_attempt=theirs[0].attempt_count
+    )
+    assert (done.processing_status, done.attempt_count) == ("processed", wrote + 1)
+
+
+def test_rb1a_filling_the_references_keeps_the_callers_own_claim(pool, clean_rb1a):
+    """Found by an independent read of the takeover code on 2026-12-04. The
+    claims return what they wrote, but ``fill_references`` — the statement
+    after a redelivery's claim — gave back the row as it was by then: another
+    worker's attempt, if the caller had been held up for a lease in between.
+    It gives back the event it was given, with the two identifiers as the row
+    now holds them."""
+
+    events = PostgresWebhookEventRepository(pool)
+    first, _owned = events.reserve_event(
+        provider_event_id="pgb_fill",
+        event_name="payment.dispute.created",
+        payload_sha256="aa",
+        provider_payment_id="pgb_pay_first",
+    )
+    _age_pg(pool, "pgb_fill")
+    stale_before = datetime.now(timezone.utc) - EVENT_CLAIM_LEASE
+    mine = events.claim_stale(first.id, expected_attempt=1, stale_before=stale_before)
+    _age_pg(pool, "pgb_fill")  # held up for a lease …
+    theirs = events.claim_stale(first.id, expected_attempt=2, stale_before=stale_before)
+    assert (mine.attempt_count, theirs.attempt_count) == (2, 3)  # … and the event is taken
+
+    filled = events.fill_references(
+        mine, provider_payment_id="pgb_pay_other", provider_dispute_id="pgb_disp_1"
+    )
+
+    # The caller's own claim, the dispute it brought, and the payment the row
+    # already had: an identifier is never overwritten.
+    assert filled == replace(mine, provider_dispute_id="pgb_disp_1")
+    assert (filled.attempt_count, filled.provider_payment_id) == (2, "pgb_pay_first")
+    assert _stored_claim(pool, "pgb_fill") == (
+        "processing", 3, theirs.updated_at, "pgb_pay_first", "pgb_disp_1",
+    )  # the claim on the row is not touched
+    with pytest.raises(WebhookClaimLost):
+        events.mark_event_status(filled.id, "processed", expected_attempt=filled.attempt_count)
+    # Nothing to fill: the event comes back as it was given.
+    assert events.fill_references(mine) is mine
+
+
+@pytest.mark.parametrize("found", ["failed", "abandoned"])
+def test_rb1a_a_redelivery_held_up_before_its_references_cannot_finish_an_event_another_took(
+    pool, clean_rb1a, found
+):
+    """The same through the processor, for the two ways a redelivery claims.
+    It is held up for a lease between its claim and the statement that keeps
+    the identifiers it brought, and another worker takes the event. It goes on
+    to do its work — it cannot know yet — and is refused the outcome: not
+    acknowledged. The row is the other worker's, whose outcome is accepted."""
+
+    subs = clean_rb1a
+    _seed_pg(subs, "sub_pg_c1")
+    fake = FakeProvider()
+    processor, events, _charges, raw = _abandon_charge(
+        pool, fake, "sub_pg_c1", "pgb_held", "pgb_pay_c1"
+    )
+    first = events.get_event_by_provider_event_id("pgb_held")
+    if found == "failed":
+        events.mark_event_status(first.id, "failed", error_code="provider", expected_attempt=1)
+    else:
+        _age_pg(pool, "pgb_held")
+    real_fill = events.fill_references
+    theirs: list = []
+
+    def held_up_before_the_references(event, **references):
+        theirs.append(_taken_by_another_worker_pg(pool, "pgb_held"))
+        return real_fill(event, **references)
+
+    events.fill_references = held_up_before_the_references
+
+    late = processor.process_delivery(raw, _sign_body(raw, WHSEC), "pgb_held")
+
+    assert len(theirs) == 1  # the redelivery did claim, and was then held up
+    assert theirs[0].attempt_count == 3
+    assert (late.status_code, late.owned) == (503, False)  # not acknowledged
+    assert _stored_claim(pool, "pgb_held") == (
+        "processing", 3, theirs[0].updated_at, "pgb_pay_c1", None,
+    )  # untouched since the other worker's claim
+    done = events.mark_event_status(theirs[0].id, "processed", expected_attempt=3)
+    assert (done.processing_status, done.attempt_count) == ("processed", 3)
+    with pool.connection() as conn:
+        locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 872013"
+        ).fetchone()
+    assert int(locks[0]) == 0
 
 
 def test_rb1a_crash_is_recovered_by_the_reclaim_pass_alone(pool, clean_rb1a):
