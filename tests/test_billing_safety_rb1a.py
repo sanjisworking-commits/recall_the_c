@@ -711,8 +711,15 @@ def test_the_takeover_and_the_list_agree_on_when_a_lease_has_run_out():
     ],
 )
 def test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written(claimed_at: str):
-    """The stamps are ISO text. One instant, five spellings: each is five
-    minutes before the limit and is taken; none is, against a limit before it."""
+    """The stamps are ISO text. One instant, 10:30 UTC, in five spellings: each
+    is refused against a limit one second before it and taken against a limit
+    five minutes after it.
+
+    The two limits are written in the other offset on purpose. As text,
+    "…T15:59:59+05:30" sorts after "…T10:30:00+00:00" although it is the
+    earlier instant, and "…T10:35:00+00:00" sorts before "…T16:00:00+05:30"
+    although it is the later one: comparing the stamps as strings gets one or
+    the other wrong for every spelling here."""
 
     _p, _fake, subs, events, _service = _processor()
     events.reserve_event(
@@ -724,11 +731,13 @@ def test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written(cl
     )
     subs.conn.commit()
     event_id = _event(events, "evt_spelt").id
+    ist = timezone(timedelta(hours=5, minutes=30))
 
-    too_early = datetime(2026, 12, 4, 10, 29, 59, tzinfo=timezone.utc)
-    assert events.claim_stale(event_id, expected_attempt=1, stale_before=too_early) is None
-    limit = datetime(2026, 12, 4, 16, 5, tzinfo=timezone(timedelta(hours=5, minutes=30)))
-    taken = events.claim_stale(event_id, expected_attempt=1, stale_before=limit)
+    one_second_before = datetime(2026, 12, 4, 15, 59, 59, tzinfo=ist)  # 10:29:59 UTC
+    assert events.claim_stale(event_id, expected_attempt=1, stale_before=one_second_before) is None
+    assert _event(events, "evt_spelt").attempt_count == 1
+    five_minutes_after = datetime(2026, 12, 4, 10, 35, tzinfo=timezone.utc)
+    taken = events.claim_stale(event_id, expected_attempt=1, stale_before=five_minutes_after)
     assert taken is not None and taken.attempt_count == 2
 
 
