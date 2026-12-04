@@ -462,7 +462,7 @@ def test_expired_calendar_canonical_month_uses_live_state(
     kinds = {cls for cls, _href, _title, _label in chips}
     hrefs = {href for _cls, href, _title, _label in chips}
     assert any("is-due" in cls for cls in kinds)
-    assert any("is-scheduled" in cls for cls in kinds) or scheduled.month != day.month
+    assert any("is-scheduled" in cls for cls in kinds)
     assert recovery in hrefs
     assert law_path("ndps") in hrefs
     for cls, href, title, label in chips:
