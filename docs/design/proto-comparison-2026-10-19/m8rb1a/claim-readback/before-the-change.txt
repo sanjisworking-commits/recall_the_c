@@ -1,0 +1,67 @@
+# The new tests on the source before the change — 2026-12-04
+# Source: the two event stores as committed at fd35e878 (before a03b257). Tests: the two modules as in bc9ccff4.
+# What each failing case asserted, and what it got; then pytest's own list.
+
+$ PYTHONPATH=src <python> -m pytest -q -p no:cacheprovider tests/test_billing_safety_rb1a.py -k "held_up or filling_the_references"
+FAILED test_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[first delivery]
+    assert (held.processing_status, held.attempt_count) == ("processing", wrote)
+      E AssertionError: assert ('processing', 2) == ('processing', 1)
+FAILED test_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[redelivery of a failed event]
+    assert (held.processing_status, held.attempt_count) == ("processing", wrote)
+      E AssertionError: assert ('processing', 3) == ('processing', 2)
+FAILED test_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[redelivery of an abandoned event]
+    assert (held.processing_status, held.attempt_count) == ("processing", wrote)
+      E AssertionError: assert ('processing', 3) == ('processing', 2)
+FAILED test_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[reclaim pass]
+    assert (held.processing_status, held.attempt_count) == ("processing", wrote)
+      E AssertionError: assert ('processing', 3) == ('processing', 2)
+FAILED test_a_worker_held_up_after_its_claim_cannot_finish_an_event_another_worker_took[first delivery]
+    assert (late.status_code, late.owned) == (503, False) # not acknowledged
+      E assert (200, True) == (503, False)
+FAILED test_a_worker_held_up_after_its_claim_cannot_finish_an_event_another_worker_took[redelivery of a failed event]
+    assert (late.status_code, late.owned) == (503, False) # not acknowledged
+      E assert (200, True) == (503, False)
+FAILED test_a_worker_held_up_after_its_claim_cannot_finish_an_event_another_worker_took[redelivery of an abandoned event]
+    assert (late.status_code, late.owned) == (503, False) # not acknowledged
+      E assert (200, True) == (503, False)
+FAILED test_a_worker_held_up_after_its_claim_cannot_finish_an_event_another_worker_took[reclaim pass]
+    assert (summary.examined, summary.lost, summary.completed, summary.deferred, summary.problem) == (
+      E assert (1, 0, 1, 0, 0) == (1, 1, 0, 0, 0)
+FAILED test_filling_the_references_keeps_the_callers_own_claim
+    assert filled == replace(mine, provider_dispute_id="disp_1")
+      E AssertionError: assert WebhookEvent(...e_id='disp_1') == WebhookEvent(...e_id='disp_1')
+      E attempt_count: 3 != 2
+9 failed, 67 deselected, 1 warning in 1.18s
+
+$ PLAYGROUND_PG_TEST_URL=postgresql://postgres@127.0.0.1:54329/pgb1 PYTHONPATH=src <python> -m pytest -m integration -q -rA -p no:cacheprovider tests/test_subscription_billing_postgres.py
+FAILED test_rb1a_filling_the_references_keeps_the_callers_own_claim
+    assert filled == replace(mine, provider_dispute_id="pgb_disp_1")
+      E AssertionError: assert WebhookEvent(...='pgb_disp_1') == WebhookEvent(...='pgb_disp_1')
+      E attempt_count: 3 != 2
+FAILED test_rb1a_a_redelivery_held_up_before_its_references_cannot_finish_an_event_another_took[failed]
+    assert (late.status_code, late.owned) == (503, False) # not acknowledged
+      E assert (200, True) == (503, False)
+FAILED test_rb1a_a_redelivery_held_up_before_its_references_cannot_finish_an_event_another_took[abandoned]
+    assert (late.status_code, late.owned) == (503, False) # not acknowledged
+      E assert (200, True) == (503, False)
+PASSED tests/test_subscription_billing_postgres.py::test_b02_advisory_lock_serialises_interleaved_reconciliations
+PASSED tests/test_subscription_billing_postgres.py::test_b03_late_event_for_superseded_row_leaves_the_current_row_untouched
+PASSED tests/test_subscription_billing_postgres.py::test_b02_webhook_and_admin_reconcile_finish_with_a_two_connection_pool
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_migration_0029_columns_exist_and_keep_the_identifiers
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_claim_is_one_compare_and_set_and_outcomes_need_the_claim
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_a_claim_renewed_after_the_scan_is_not_taken_over
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_a_reclaim_pass_leaves_an_event_whose_lease_was_renewed_after_it_listed_it
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_a_redelivery_takes_an_expired_claim_and_not_one_renewed_after_it_read_the_row
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[first delivery]
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[retry of a failed event]
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[takeover]
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_crash_is_recovered_by_the_reclaim_pass_alone
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_two_reclaim_passes_at_once_process_the_event_exactly_once
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_a_database_before_0029_keeps_working_without_the_references
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_billing_actions_run_under_the_lock_on_a_one_connection_pool
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_a_billing_action_is_refused_while_the_subscription_is_being_reconciled
+PASSED tests/test_subscription_billing_postgres.py::test_rb1a_delivery_and_reclaim_never_nest_a_checkout_on_a_two_connection_pool
+FAILED tests/test_subscription_billing_postgres.py::test_rb1a_filling_the_references_keeps_the_callers_own_claim
+FAILED tests/test_subscription_billing_postgres.py::test_rb1a_a_redelivery_held_up_before_its_references_cannot_finish_an_event_another_took[failed]
+FAILED tests/test_subscription_billing_postgres.py::test_rb1a_a_redelivery_held_up_before_its_references_cannot_finish_an_event_another_took[abandoned]
+3 failed, 17 passed, 2 warnings in 2.63s

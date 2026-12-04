@@ -283,8 +283,12 @@ class WebhookProcessor:
         )
         counts = {"completed": 0, "problem": 0, "deferred": 0, "lost": 0}
         for candidate in candidates:
+            # The claim rechecks the lease against the same instant the list
+            # used: a candidate whose lease was restarted since is not taken.
             claimed = self._events.claim_stale(
-                candidate.id, expected_attempt=candidate.attempt_count
+                candidate.id,
+                expected_attempt=candidate.attempt_count,
+                stale_before=stale_before,
             )
             if claimed is None:
                 counts["lost"] += 1

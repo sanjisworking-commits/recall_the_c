@@ -19,6 +19,12 @@ Run it from the checkout to be read, so that it loads that checkout's own tool
 and application code:
 
     PYTHONPATH=.:src .venv/bin/python <path to this file> --out <dir>
+
+Since 2026-12-02 the tool has this built in: `readback_m8.py --tick-saves`
+stamps every save one second after the one before, gives the same rows as
+this wrapper and takes about 25 seconds instead of three minutes. Use that for
+new comparisons. This wrapper is kept because the Rb-1a read-backs beside it
+were made with it, and it still reads a checkout whose tool has no such option.
 """
 from __future__ import annotations
 

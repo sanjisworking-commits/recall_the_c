@@ -18,33 +18,121 @@ Each state is tagged with how the stored shape arises:
 Neither tag proves what the payment provider does: every state here is seeded
 straight into a throwaway local database. No provider call is made.
 
-    PYTHONPATH=.:src .venv/bin/python …/m8/tools/readback_m8.py --out <dir>
+    PYTHONPATH=.:src .venv/bin/python …/m8/tools/readback_m8.py --out <dir> \
+        [--as-of 2026-12-04T12:00:00+05:30] [--tick-saves]
+
+Compare two read-backs (`diff_readback_m8.py`) only when both were made the
+same way: give both sides the same `--as-of` and `--tick-saves`.
+
+`--as-of <instant>` is the reference instant of the read-back. The pages carry
+dates, so a read-back belongs to the moment it is made at; with this option
+that moment is chosen and written down instead of being whenever the tool
+happened to run:
+
+* the clock the application reads stands still at that instant for the whole
+  run (`fakedate_plugin.freeze`), so a run cannot cross a date boundary and
+  two runs made on different days read the same pages;
+* the states' own dates — the billing periods, "learned yesterday" — are
+  counted from the same instant;
+* an instant written without an offset is read in the application's time zone.
+
+With or without it, the application runs in its own time zone (Asia/Kolkata,
+the Playground's: the process zone is set to it) and the states' dates are
+that zone's dates. Until 2026-12-04 they were UTC dates, and between 00:00 and
+05:30 IST the tool therefore seeded a different day from the one the
+application was in. What was used is recorded in `readback.json` under
+`clock`, and `diff_readback_m8.py` says when two read-backs differ in it.
+
+Without `--tick-saves` the result is not the same on every run: see `SaveClock`.
+Not pinned by `--as-of`: the database's own clock and `time.monotonic`.
+
+The checkout that is read is the one whose `src` is first on PYTHONPATH — the
+current directory in the command above — and its commit is the one recorded.
+To read an older checkout whose own copy of this tool has no such options,
+run this file from that checkout's directory:
+
+    cd <older checkout> && PYTHONPATH=.:src <python> <this checkout>/…/m8/tools/readback_m8.py \
+        --out <dir> --as-of <the same instant> --tick-saves
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
+import sys
 import tempfile
-from datetime import datetime, timedelta, timezone
+import time
 from pathlib import Path
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
-from fastapi.testclient import TestClient
+# The application's time zone: the Playground's own (checked against it below).
+APP_TIMEZONE = "Asia/Kolkata"
 
-from constitution_memorizer.auth.fake_provider import FakeAuthProvider
-from constitution_memorizer.auth.sessions import SESSION_COOKIE_NAME, InMemorySessionStore
-from constitution_memorizer.multiuser.settings import MultiUserSettings, clear_settings_cache
-from constitution_memorizer.playground.learning.modes import PLAYGROUND_LEARN_MODES
-from constitution_memorizer.playground.urls import add_path, roster_path, sections_path
-from constitution_memorizer.web.app import create_app
 
-ROOT = Path(__file__).resolve().parents[5]
+def _as_of_argument(argv: list[str]) -> str | None:
+    """`--as-of`, read before anything else: the clock has to be set before the
+    application is imported, because its modules take their date classes then."""
+
+    for index, arg in enumerate(argv):
+        if arg == "--as-of" and index + 1 < len(argv):
+            return argv[index + 1]
+        if arg.startswith("--as-of="):
+            return arg.split("=", 1)[1]
+    return None
+
+
+os.environ["TZ"] = APP_TIMEZONE
+time.tzset()
+_AS_OF = _as_of_argument(sys.argv[1:])
+if _AS_OF is not None:
+    import datetime as _real_datetime
+
+    _instant = _real_datetime.datetime.fromisoformat(_AS_OF)
+    if _instant.tzinfo is None:
+        _instant = _instant.replace(tzinfo=ZoneInfo(APP_TIMEZONE))
+    os.environ["FAKE_NOW"] = _instant.isoformat()
+    sys.path.insert(0, str(Path(__file__).resolve().parent))  # fakedate_plugin lies beside this file
+    import fakedate_plugin
+
+    fakedate_plugin.freeze(_instant)
+
+from datetime import datetime, timedelta, timezone  # noqa: E402 — after the clock is set
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+import constitution_memorizer  # noqa: E402
+from constitution_memorizer.auth.fake_provider import FakeAuthProvider  # noqa: E402
+from constitution_memorizer.auth.sessions import SESSION_COOKIE_NAME, InMemorySessionStore  # noqa: E402
+from constitution_memorizer.multiuser.settings import MultiUserSettings, clear_settings_cache  # noqa: E402
+from constitution_memorizer.playground.learning.modes import PLAYGROUND_LEARN_MODES  # noqa: E402
+from constitution_memorizer.playground.roster.models import PLAYGROUND_TIMEZONE_NAME  # noqa: E402
+from constitution_memorizer.playground.urls import add_path, roster_path, sections_path  # noqa: E402
+from constitution_memorizer.web.app import create_app  # noqa: E402
+
+if PLAYGROUND_TIMEZONE_NAME != APP_TIMEZONE:
+    raise SystemExit(f"the application's time zone is {PLAYGROUND_TIMEZONE_NAME}, this tool assumes {APP_TIMEZONE}")
+
+# The checkout being read: the one the application was imported from. It is this file's own
+# checkout when the tool is run from it, and the other one when this file reads an older checkout.
+ROOT = Path(constitution_memorizer.__file__).resolve().parents[2]
 UNITS = ROOT / "data" / "output" / "learning_units.json"
 USER = UUID("11111111-1111-4111-8111-111111111111")
-_TODAY = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+# The reference instant: the one given by --as-of (the clock stands still at it), else the real
+# time now. Every date below is the application's date at that instant — the Asia/Kolkata date,
+# not the UTC one, which is a day behind it until 05:30 IST.
+_NOW = datetime.now(timezone.utc)
+_TODAY_LOCAL = _NOW.astimezone(ZoneInfo(APP_TIMEZONE)).date()
+_TODAY = datetime(_TODAY_LOCAL.year, _TODAY_LOCAL.month, _TODAY_LOCAL.day, tzinfo=timezone.utc)
+CLOCK = {
+    "as_of": _NOW.astimezone(ZoneInfo(APP_TIMEZONE)).isoformat(timespec="seconds") if _AS_OF is not None else None,
+    "pinned": _AS_OF is not None,
+    "timezone": APP_TIMEZONE,
+    "today": _TODAY_LOCAL.isoformat(),
+}
 OPEN = (_TODAY - timedelta(days=20), _TODAY + timedelta(days=10))
 ELAPSED = (_TODAY - timedelta(days=40), _TODAY - timedelta(days=10))
 ENTIRE, SECTIONED, REMOVED, OUTSIDE = "ndps", "bns", "uapa", "pss"
@@ -88,6 +176,54 @@ PAGES = [
 LINK_RE = re.compile(r"^(/playground|/billing|/profile/security|/laws/[a-z0-9-]+/?$)")
 
 
+class SaveClock:
+    """`--tick-saves`: the time the Playground stores for each save.
+
+    The roster lists an account's laws by the time each was added, stored to the
+    second, and breaks a tie by law id (`ORDER BY created_at ASC, law_id ASC`).
+    The saves below follow one another within milliseconds, so a state's laws
+    usually share one second — BNS before NDPS, by id — and now and then straddle
+    two — NDPS before BNS, by time. The Playground home and Manage laws of that
+    one state then draw their two cards the other way round, and the run differs
+    from the one before by two rows whose body hash changed and nothing else
+    (found 2026-12-02; about two full runs in seven, on any commit).
+
+    With this clock every save is stamped one second after the one before it,
+    starting from the real time when the account's database is made. The order
+    is then always the order of the saves — what an account has, since nobody
+    adds two laws within a second, and what a pause before each save gives
+    (`m8rb1a/tools/readback_spaced.py`) — without the pauses. Whatever one save
+    writes shares one instant. Only the stamp functions of the two Playground
+    stores are replaced; every other clock, the application's "today" included,
+    stays the real one.
+    """
+
+    def __init__(self) -> None:
+        self._at = self._real()
+
+    @staticmethod
+    def _real() -> datetime:
+        return datetime.now(timezone.utc).replace(microsecond=0)
+
+    def restart(self) -> None:
+        self._at = self._real()
+
+    def next_save(self) -> None:
+        self._at += timedelta(seconds=1)
+
+    def install(self) -> None:
+        from constitution_memorizer.playground import repository as overlay_store
+        from constitution_memorizer.playground.roster import repository as roster_store
+
+        real_roster_now = roster_store._utc_now
+        # an explicit `now` is the caller's; only "now, whenever that is" comes from this clock
+        roster_store._utc_now = lambda now=None: real_roster_now(now if now is not None else self._at)
+        overlay_store._utc_now_iso = lambda: self._at.isoformat()
+
+
+SAVE_CLOCK: SaveClock | None = None  # set by --tick-saves; None = the real clock, as before
+
+
 def _settings(tier_model: str) -> MultiUserSettings:
     return MultiUserSettings(
         _env_file=None, APP_ENV="test", MULTIUSER_ENABLED="true", AUTH_GOOGLE_ENABLED="true",
@@ -99,6 +235,8 @@ def _settings(tier_model: str) -> MultiUserSettings:
 
 def make_app(tmp: Path, tier_model: str):
     clear_settings_cache()
+    if SAVE_CLOCK is not None:
+        SAVE_CLOCK.restart()
     provider = FakeAuthProvider()
     provider.seed_google_user(user_id=USER, email="a@example.com", display_name="Sanjay", avatar_url=None)
     return create_app(units_path=UNITS, db_path=tmp / "progress.db", multiuser=True,
@@ -119,6 +257,8 @@ def csrf(client: TestClient) -> dict:
 
 
 def post(client: TestClient, path: str, data: dict) -> str:
+    if SAVE_CLOCK is not None:
+        SAVE_CLOCK.next_save()
     r = client.post(path, data=dict(csrf(client), **data), follow_redirects=False)
     return f"{r.status_code} {r.headers.get('location', '')[-34:]}".strip()
 
@@ -294,7 +434,26 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--models", default="monthly,choices")
     ap.add_argument("--states", default=",".join(STATES))
+    ap.add_argument("--tick-saves", action="store_true",
+                    help="stamp every save one second after the one before, so that the result is the same on every run (see SaveClock)")
+    ap.add_argument("--as-of", default=None, metavar="INSTANT",
+                    help="the reference instant, e.g. 2026-12-04T12:00:00+05:30: the application's clock stands still at it "
+                         f"and the states' dates are counted from it (no offset = {APP_TIMEZONE}); applied when the tool starts")
     args = ap.parse_args()
+    if args.as_of != _AS_OF:
+        raise SystemExit("--as-of was not read when the tool started; give it as `--as-of <instant>`")
+    global SAVE_CLOCK
+    SAVE_CLOCK = SaveClock() if args.tick_saves else None
+    if SAVE_CLOCK is not None:
+        SAVE_CLOCK.install()
+    if args.tick_saves:
+        save_stamps = "one second apart (--tick-saves)"
+    elif CLOCK["pinned"]:
+        # the clock stands still, so a state's saves all carry one stamp and its laws are listed by id
+        save_stamps = "all at the reference instant (--as-of without --tick-saves)"
+    else:
+        save_stamps = "real clock"
+    clock = (f"stands still at {CLOCK['as_of']} (--as-of)" if CLOCK["pinned"] else "real") + f"; dates in {APP_TIMEZONE}, today {CLOCK['today']}"
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     rows: list[dict] = []
@@ -311,15 +470,16 @@ def main() -> None:
         with tempfile.TemporaryDirectory() as tmp:
             device_rows(Path(tmp), model, rows)
     sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    (out / "readback.json").write_text(json.dumps({"sha": sha, "captured_on": _TODAY.date().isoformat(), "saves": saves, "rows": rows}, indent=1, default=str))
+    (out / "readback.json").write_text(json.dumps({"sha": sha, "captured_on": _TODAY.date().isoformat(), "clock": CLOCK, "save_stamps": save_stamps, "saves": saves, "rows": rows}, indent=1, default=str))
     keys = ["state", "reach", "tier_model", "page", "status", "location", "header", "h1", "add_title", "gate", "pg_kind", "plan_form", "links", "forms", "device_lede", "main_sha"]
     lines = [f"# M8-Ra read-back · subscription and device states · SHA `{sha}`", "",
              "Reach: P = production-reachable stored shape, S = synthetic fixture. Every state is seeded locally; none proves provider behaviour.", "",
+             f"Clock: {clock}. Save stamps: {save_stamps}.", "",
              "| " + " | ".join(keys) + " |", "|" + "---|" * len(keys)]
     for r in rows:
         lines.append("| " + " | ".join(str(r.get(k, "")).replace("|", "\\|") for k in keys) + " |")
     (out / "readback.md").write_text("\n".join(lines) + "\n")
-    print(f"{len(rows)} rows → {out} (sha {sha})")
+    print(f"{len(rows)} rows → {out} (sha {sha}; clock: {clock}; save stamps: {save_stamps})")
 
 
 if __name__ == "__main__":

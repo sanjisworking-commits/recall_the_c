@@ -1,0 +1,2305 @@
+{
+ "baseline_sha": "d4fc43b8",
+ "candidate_sha": "23c48f5d",
+ "save_stamps": {
+  "baseline": "not recorded",
+  "candidate": "one second apart (--tick-saves)"
+ },
+ "identical_rows": 266,
+ "changed_rows": 96,
+ "rows_in_one_only": [],
+ "changed": [
+  {
+   "row": [
+    "cancel_at_end",
+    "choices",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "cancel_at_end",
+    "choices",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "cancel_at_end",
+    "choices",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "cancel_at_end",
+    "choices",
+    "home"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "cancel_at_end",
+    "choices",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "cancel_at_end",
+    "monthly",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "cancel_at_end",
+    "monthly",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "cancel_at_end",
+    "monthly",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "cancel_at_end",
+    "monthly",
+    "home"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "cancel_at_end",
+    "monthly",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "device_limit",
+    "choices",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "device_limit",
+    "monthly",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "device_revoked",
+    "choices",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "device_revoked",
+    "monthly",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "ended_active",
+    "choices",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "ended_active",
+    "choices",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "ended_active",
+    "choices",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "ended_active",
+    "choices",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "ended_active",
+    "monthly",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "ended_active",
+    "monthly",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "ended_active",
+    "monthly",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "ended_active",
+    "monthly",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "expired_fixture",
+    "choices",
+    "calendar"
+   ],
+   "reach": "S",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "expired_fixture",
+    "choices",
+    "devices"
+   ],
+   "reach": "S",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "expired_fixture",
+    "choices",
+    "today"
+   ],
+   "reach": "S",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "expired_fixture",
+    "monthly",
+    "calendar"
+   ],
+   "reach": "S",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "expired_fixture",
+    "monthly",
+    "devices"
+   ],
+   "reach": "S",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "expired_fixture",
+    "monthly",
+    "today"
+   ],
+   "reach": "S",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "former_paid",
+    "choices",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "former_paid",
+    "choices",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "former_paid",
+    "choices",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "former_paid",
+    "monthly",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "free",
+    "choices",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "free",
+    "choices",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted",
+    "choices",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted",
+    "choices",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted",
+    "choices",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted",
+    "choices",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted",
+    "monthly",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted",
+    "monthly",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted",
+    "monthly",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted",
+    "monthly",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted_elapsed",
+    "choices",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted_elapsed",
+    "choices",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted_elapsed",
+    "choices",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted_elapsed",
+    "choices",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted_elapsed",
+    "monthly",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted_elapsed",
+    "monthly",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted_elapsed",
+    "monthly",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "halted_elapsed",
+    "monthly",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "max",
+    "choices",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "max",
+    "choices",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "max",
+    "choices",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "max",
+    "choices",
+    "profile"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "max",
+    "choices",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "max",
+    "monthly",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "max",
+    "monthly",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "max",
+    "monthly",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "max",
+    "monthly",
+    "profile"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "max",
+    "monthly",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "paused",
+    "choices",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "paused",
+    "choices",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "paused",
+    "choices",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "paused",
+    "choices",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "paused",
+    "monthly",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "paused",
+    "monthly",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "paused",
+    "monthly",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "paused",
+    "monthly",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "pending",
+    "choices",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "pending",
+    "choices",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "pending",
+    "choices",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "pending",
+    "choices",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "pending",
+    "monthly",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "pending",
+    "monthly",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "pending",
+    "monthly",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "pending",
+    "monthly",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "plus",
+    "choices",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "plus",
+    "choices",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "plus",
+    "choices",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "plus",
+    "choices",
+    "profile"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "plus",
+    "choices",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "plus",
+    "monthly",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "plus",
+    "monthly",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "plus",
+    "monthly",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "plus",
+    "monthly",
+    "profile"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "plus",
+    "monthly",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "scheduled_downgrade",
+    "choices",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "scheduled_downgrade",
+    "choices",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "scheduled_downgrade",
+    "choices",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "scheduled_downgrade",
+    "choices",
+    "home"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "scheduled_downgrade",
+    "choices",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "scheduled_downgrade",
+    "monthly",
+    "billing"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "scheduled_downgrade",
+    "monthly",
+    "calendar"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "scheduled_downgrade",
+    "monthly",
+    "devices"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "scheduled_downgrade",
+    "monthly",
+    "home"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  },
+  {
+   "row": [
+    "scheduled_downgrade",
+    "monthly",
+    "today"
+   ],
+   "reach": "P",
+   "body_identical": false,
+   "fields": {}
+  }
+ ],
+ "identical": [
+  [
+   "abandoned",
+   "choices",
+   "add_in"
+  ],
+  [
+   "abandoned",
+   "choices",
+   "add_out"
+  ],
+  [
+   "abandoned",
+   "choices",
+   "billing"
+  ],
+  [
+   "abandoned",
+   "choices",
+   "calendar"
+  ],
+  [
+   "abandoned",
+   "choices",
+   "devices"
+  ],
+  [
+   "abandoned",
+   "choices",
+   "head_in"
+  ],
+  [
+   "abandoned",
+   "choices",
+   "head_out"
+  ],
+  [
+   "abandoned",
+   "choices",
+   "home"
+  ],
+  [
+   "abandoned",
+   "choices",
+   "plans"
+  ],
+  [
+   "abandoned",
+   "choices",
+   "profile"
+  ],
+  [
+   "abandoned",
+   "choices",
+   "roster"
+  ],
+  [
+   "abandoned",
+   "choices",
+   "settings"
+  ],
+  [
+   "abandoned",
+   "choices",
+   "today"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "billing"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "calendar"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "devices"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "home"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "plans"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "profile"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "roster"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "settings"
+  ],
+  [
+   "abandoned",
+   "monthly",
+   "today"
+  ],
+  [
+   "cancel_at_end",
+   "choices",
+   "add_in"
+  ],
+  [
+   "cancel_at_end",
+   "choices",
+   "add_out"
+  ],
+  [
+   "cancel_at_end",
+   "choices",
+   "head_in"
+  ],
+  [
+   "cancel_at_end",
+   "choices",
+   "head_out"
+  ],
+  [
+   "cancel_at_end",
+   "choices",
+   "plans"
+  ],
+  [
+   "cancel_at_end",
+   "choices",
+   "profile"
+  ],
+  [
+   "cancel_at_end",
+   "choices",
+   "roster"
+  ],
+  [
+   "cancel_at_end",
+   "choices",
+   "settings"
+  ],
+  [
+   "cancel_at_end",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "cancel_at_end",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "cancel_at_end",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "cancel_at_end",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "cancel_at_end",
+   "monthly",
+   "plans"
+  ],
+  [
+   "cancel_at_end",
+   "monthly",
+   "profile"
+  ],
+  [
+   "cancel_at_end",
+   "monthly",
+   "roster"
+  ],
+  [
+   "cancel_at_end",
+   "monthly",
+   "settings"
+  ],
+  [
+   "device_limit",
+   "choices",
+   "add_out"
+  ],
+  [
+   "device_limit",
+   "choices",
+   "calendar"
+  ],
+  [
+   "device_limit",
+   "choices",
+   "head_out"
+  ],
+  [
+   "device_limit",
+   "choices",
+   "home"
+  ],
+  [
+   "device_limit",
+   "choices",
+   "today"
+  ],
+  [
+   "device_limit",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "device_limit",
+   "monthly",
+   "calendar"
+  ],
+  [
+   "device_limit",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "device_limit",
+   "monthly",
+   "home"
+  ],
+  [
+   "device_limit",
+   "monthly",
+   "today"
+  ],
+  [
+   "device_revoked",
+   "choices",
+   "add_out"
+  ],
+  [
+   "device_revoked",
+   "choices",
+   "calendar"
+  ],
+  [
+   "device_revoked",
+   "choices",
+   "head_out"
+  ],
+  [
+   "device_revoked",
+   "choices",
+   "home"
+  ],
+  [
+   "device_revoked",
+   "choices",
+   "today"
+  ],
+  [
+   "device_revoked",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "device_revoked",
+   "monthly",
+   "calendar"
+  ],
+  [
+   "device_revoked",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "device_revoked",
+   "monthly",
+   "home"
+  ],
+  [
+   "device_revoked",
+   "monthly",
+   "today"
+  ],
+  [
+   "ended_active",
+   "choices",
+   "add_in"
+  ],
+  [
+   "ended_active",
+   "choices",
+   "add_out"
+  ],
+  [
+   "ended_active",
+   "choices",
+   "head_in"
+  ],
+  [
+   "ended_active",
+   "choices",
+   "head_out"
+  ],
+  [
+   "ended_active",
+   "choices",
+   "home"
+  ],
+  [
+   "ended_active",
+   "choices",
+   "plans"
+  ],
+  [
+   "ended_active",
+   "choices",
+   "profile"
+  ],
+  [
+   "ended_active",
+   "choices",
+   "roster"
+  ],
+  [
+   "ended_active",
+   "choices",
+   "settings"
+  ],
+  [
+   "ended_active",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "ended_active",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "ended_active",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "ended_active",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "ended_active",
+   "monthly",
+   "home"
+  ],
+  [
+   "ended_active",
+   "monthly",
+   "plans"
+  ],
+  [
+   "ended_active",
+   "monthly",
+   "profile"
+  ],
+  [
+   "ended_active",
+   "monthly",
+   "roster"
+  ],
+  [
+   "ended_active",
+   "monthly",
+   "settings"
+  ],
+  [
+   "expired_fixture",
+   "choices",
+   "add_in"
+  ],
+  [
+   "expired_fixture",
+   "choices",
+   "add_out"
+  ],
+  [
+   "expired_fixture",
+   "choices",
+   "billing"
+  ],
+  [
+   "expired_fixture",
+   "choices",
+   "head_in"
+  ],
+  [
+   "expired_fixture",
+   "choices",
+   "head_out"
+  ],
+  [
+   "expired_fixture",
+   "choices",
+   "home"
+  ],
+  [
+   "expired_fixture",
+   "choices",
+   "plans"
+  ],
+  [
+   "expired_fixture",
+   "choices",
+   "profile"
+  ],
+  [
+   "expired_fixture",
+   "choices",
+   "roster"
+  ],
+  [
+   "expired_fixture",
+   "choices",
+   "settings"
+  ],
+  [
+   "expired_fixture",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "expired_fixture",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "expired_fixture",
+   "monthly",
+   "billing"
+  ],
+  [
+   "expired_fixture",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "expired_fixture",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "expired_fixture",
+   "monthly",
+   "home"
+  ],
+  [
+   "expired_fixture",
+   "monthly",
+   "plans"
+  ],
+  [
+   "expired_fixture",
+   "monthly",
+   "profile"
+  ],
+  [
+   "expired_fixture",
+   "monthly",
+   "roster"
+  ],
+  [
+   "expired_fixture",
+   "monthly",
+   "settings"
+  ],
+  [
+   "former_paid",
+   "choices",
+   "add_in"
+  ],
+  [
+   "former_paid",
+   "choices",
+   "add_out"
+  ],
+  [
+   "former_paid",
+   "choices",
+   "billing"
+  ],
+  [
+   "former_paid",
+   "choices",
+   "head_in"
+  ],
+  [
+   "former_paid",
+   "choices",
+   "head_out"
+  ],
+  [
+   "former_paid",
+   "choices",
+   "home"
+  ],
+  [
+   "former_paid",
+   "choices",
+   "plans"
+  ],
+  [
+   "former_paid",
+   "choices",
+   "profile"
+  ],
+  [
+   "former_paid",
+   "choices",
+   "roster"
+  ],
+  [
+   "former_paid",
+   "choices",
+   "settings"
+  ],
+  [
+   "former_paid",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "former_paid",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "former_paid",
+   "monthly",
+   "billing"
+  ],
+  [
+   "former_paid",
+   "monthly",
+   "calendar"
+  ],
+  [
+   "former_paid",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "former_paid",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "former_paid",
+   "monthly",
+   "home"
+  ],
+  [
+   "former_paid",
+   "monthly",
+   "plans"
+  ],
+  [
+   "former_paid",
+   "monthly",
+   "profile"
+  ],
+  [
+   "former_paid",
+   "monthly",
+   "roster"
+  ],
+  [
+   "former_paid",
+   "monthly",
+   "settings"
+  ],
+  [
+   "former_paid",
+   "monthly",
+   "today"
+  ],
+  [
+   "free",
+   "choices",
+   "add_in"
+  ],
+  [
+   "free",
+   "choices",
+   "add_out"
+  ],
+  [
+   "free",
+   "choices",
+   "billing"
+  ],
+  [
+   "free",
+   "choices",
+   "devices"
+  ],
+  [
+   "free",
+   "choices",
+   "head_in"
+  ],
+  [
+   "free",
+   "choices",
+   "head_out"
+  ],
+  [
+   "free",
+   "choices",
+   "home"
+  ],
+  [
+   "free",
+   "choices",
+   "plans"
+  ],
+  [
+   "free",
+   "choices",
+   "profile"
+  ],
+  [
+   "free",
+   "choices",
+   "roster"
+  ],
+  [
+   "free",
+   "choices",
+   "settings"
+  ],
+  [
+   "free",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "free",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "free",
+   "monthly",
+   "billing"
+  ],
+  [
+   "free",
+   "monthly",
+   "calendar"
+  ],
+  [
+   "free",
+   "monthly",
+   "devices"
+  ],
+  [
+   "free",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "free",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "free",
+   "monthly",
+   "home"
+  ],
+  [
+   "free",
+   "monthly",
+   "plans"
+  ],
+  [
+   "free",
+   "monthly",
+   "profile"
+  ],
+  [
+   "free",
+   "monthly",
+   "roster"
+  ],
+  [
+   "free",
+   "monthly",
+   "settings"
+  ],
+  [
+   "free",
+   "monthly",
+   "today"
+  ],
+  [
+   "halted",
+   "choices",
+   "add_in"
+  ],
+  [
+   "halted",
+   "choices",
+   "add_out"
+  ],
+  [
+   "halted",
+   "choices",
+   "head_in"
+  ],
+  [
+   "halted",
+   "choices",
+   "head_out"
+  ],
+  [
+   "halted",
+   "choices",
+   "home"
+  ],
+  [
+   "halted",
+   "choices",
+   "plans"
+  ],
+  [
+   "halted",
+   "choices",
+   "profile"
+  ],
+  [
+   "halted",
+   "choices",
+   "roster"
+  ],
+  [
+   "halted",
+   "choices",
+   "settings"
+  ],
+  [
+   "halted",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "halted",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "halted",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "halted",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "halted",
+   "monthly",
+   "home"
+  ],
+  [
+   "halted",
+   "monthly",
+   "plans"
+  ],
+  [
+   "halted",
+   "monthly",
+   "profile"
+  ],
+  [
+   "halted",
+   "monthly",
+   "roster"
+  ],
+  [
+   "halted",
+   "monthly",
+   "settings"
+  ],
+  [
+   "halted_elapsed",
+   "choices",
+   "add_in"
+  ],
+  [
+   "halted_elapsed",
+   "choices",
+   "add_out"
+  ],
+  [
+   "halted_elapsed",
+   "choices",
+   "head_in"
+  ],
+  [
+   "halted_elapsed",
+   "choices",
+   "head_out"
+  ],
+  [
+   "halted_elapsed",
+   "choices",
+   "home"
+  ],
+  [
+   "halted_elapsed",
+   "choices",
+   "plans"
+  ],
+  [
+   "halted_elapsed",
+   "choices",
+   "profile"
+  ],
+  [
+   "halted_elapsed",
+   "choices",
+   "roster"
+  ],
+  [
+   "halted_elapsed",
+   "choices",
+   "settings"
+  ],
+  [
+   "halted_elapsed",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "halted_elapsed",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "halted_elapsed",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "halted_elapsed",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "halted_elapsed",
+   "monthly",
+   "home"
+  ],
+  [
+   "halted_elapsed",
+   "monthly",
+   "plans"
+  ],
+  [
+   "halted_elapsed",
+   "monthly",
+   "profile"
+  ],
+  [
+   "halted_elapsed",
+   "monthly",
+   "roster"
+  ],
+  [
+   "halted_elapsed",
+   "monthly",
+   "settings"
+  ],
+  [
+   "max",
+   "choices",
+   "add_in"
+  ],
+  [
+   "max",
+   "choices",
+   "add_out"
+  ],
+  [
+   "max",
+   "choices",
+   "head_in"
+  ],
+  [
+   "max",
+   "choices",
+   "head_out"
+  ],
+  [
+   "max",
+   "choices",
+   "home"
+  ],
+  [
+   "max",
+   "choices",
+   "plans"
+  ],
+  [
+   "max",
+   "choices",
+   "roster"
+  ],
+  [
+   "max",
+   "choices",
+   "settings"
+  ],
+  [
+   "max",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "max",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "max",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "max",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "max",
+   "monthly",
+   "home"
+  ],
+  [
+   "max",
+   "monthly",
+   "plans"
+  ],
+  [
+   "max",
+   "monthly",
+   "roster"
+  ],
+  [
+   "max",
+   "monthly",
+   "settings"
+  ],
+  [
+   "paused",
+   "choices",
+   "add_in"
+  ],
+  [
+   "paused",
+   "choices",
+   "add_out"
+  ],
+  [
+   "paused",
+   "choices",
+   "head_in"
+  ],
+  [
+   "paused",
+   "choices",
+   "head_out"
+  ],
+  [
+   "paused",
+   "choices",
+   "home"
+  ],
+  [
+   "paused",
+   "choices",
+   "plans"
+  ],
+  [
+   "paused",
+   "choices",
+   "profile"
+  ],
+  [
+   "paused",
+   "choices",
+   "roster"
+  ],
+  [
+   "paused",
+   "choices",
+   "settings"
+  ],
+  [
+   "paused",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "paused",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "paused",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "paused",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "paused",
+   "monthly",
+   "home"
+  ],
+  [
+   "paused",
+   "monthly",
+   "plans"
+  ],
+  [
+   "paused",
+   "monthly",
+   "profile"
+  ],
+  [
+   "paused",
+   "monthly",
+   "roster"
+  ],
+  [
+   "paused",
+   "monthly",
+   "settings"
+  ],
+  [
+   "pending",
+   "choices",
+   "add_in"
+  ],
+  [
+   "pending",
+   "choices",
+   "add_out"
+  ],
+  [
+   "pending",
+   "choices",
+   "head_in"
+  ],
+  [
+   "pending",
+   "choices",
+   "head_out"
+  ],
+  [
+   "pending",
+   "choices",
+   "home"
+  ],
+  [
+   "pending",
+   "choices",
+   "plans"
+  ],
+  [
+   "pending",
+   "choices",
+   "profile"
+  ],
+  [
+   "pending",
+   "choices",
+   "roster"
+  ],
+  [
+   "pending",
+   "choices",
+   "settings"
+  ],
+  [
+   "pending",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "pending",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "pending",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "pending",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "pending",
+   "monthly",
+   "home"
+  ],
+  [
+   "pending",
+   "monthly",
+   "plans"
+  ],
+  [
+   "pending",
+   "monthly",
+   "profile"
+  ],
+  [
+   "pending",
+   "monthly",
+   "roster"
+  ],
+  [
+   "pending",
+   "monthly",
+   "settings"
+  ],
+  [
+   "plus",
+   "choices",
+   "add_in"
+  ],
+  [
+   "plus",
+   "choices",
+   "add_out"
+  ],
+  [
+   "plus",
+   "choices",
+   "head_in"
+  ],
+  [
+   "plus",
+   "choices",
+   "head_out"
+  ],
+  [
+   "plus",
+   "choices",
+   "home"
+  ],
+  [
+   "plus",
+   "choices",
+   "plans"
+  ],
+  [
+   "plus",
+   "choices",
+   "roster"
+  ],
+  [
+   "plus",
+   "choices",
+   "settings"
+  ],
+  [
+   "plus",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "plus",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "plus",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "plus",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "plus",
+   "monthly",
+   "home"
+  ],
+  [
+   "plus",
+   "monthly",
+   "plans"
+  ],
+  [
+   "plus",
+   "monthly",
+   "roster"
+  ],
+  [
+   "plus",
+   "monthly",
+   "settings"
+  ],
+  [
+   "scheduled_downgrade",
+   "choices",
+   "add_in"
+  ],
+  [
+   "scheduled_downgrade",
+   "choices",
+   "add_out"
+  ],
+  [
+   "scheduled_downgrade",
+   "choices",
+   "head_in"
+  ],
+  [
+   "scheduled_downgrade",
+   "choices",
+   "head_out"
+  ],
+  [
+   "scheduled_downgrade",
+   "choices",
+   "plans"
+  ],
+  [
+   "scheduled_downgrade",
+   "choices",
+   "profile"
+  ],
+  [
+   "scheduled_downgrade",
+   "choices",
+   "roster"
+  ],
+  [
+   "scheduled_downgrade",
+   "choices",
+   "settings"
+  ],
+  [
+   "scheduled_downgrade",
+   "monthly",
+   "add_in"
+  ],
+  [
+   "scheduled_downgrade",
+   "monthly",
+   "add_out"
+  ],
+  [
+   "scheduled_downgrade",
+   "monthly",
+   "head_in"
+  ],
+  [
+   "scheduled_downgrade",
+   "monthly",
+   "head_out"
+  ],
+  [
+   "scheduled_downgrade",
+   "monthly",
+   "plans"
+  ],
+  [
+   "scheduled_downgrade",
+   "monthly",
+   "profile"
+  ],
+  [
+   "scheduled_downgrade",
+   "monthly",
+   "roster"
+  ],
+  [
+   "scheduled_downgrade",
+   "monthly",
+   "settings"
+  ]
+ ]
+}

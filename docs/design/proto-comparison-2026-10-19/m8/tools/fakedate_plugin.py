@@ -13,6 +13,10 @@ compiled date code rejects the substituted class. It passes without the plugin.
 the real clock were FAKE_NOW at start-up and then run on normally. Instances are
 always the real classes, so adapters and C-level type checks are unaffected.
 Not shifted: the database's own clock (CURRENT_TIMESTAMP), `time.monotonic`.
+
+`freeze(instant)` stops the clock instead: after it, every reading is that
+instant, however long the process runs (`readback_m8.py --as-of`). The sweeps
+do not call it.
 """
 from __future__ import annotations
 
@@ -105,6 +109,21 @@ FakeDatetime.__name__ = FakeDatetime.__qualname__ = "datetime"
 _dt.date = FakeDate
 _dt.datetime = FakeDatetime
 _time.time = lambda: _real_time() + _OFFSET_S
+
+
+def freeze(instant):
+    """Stop the clock at ``instant`` (an aware datetime). From here on
+    `date.today()`, `datetime.now()/utcnow()/today()` and `time.time()` all
+    answer with that one instant: a run cannot cross a date boundary and does
+    not depend on how long it takes."""
+
+    global _now_utc
+    if instant.tzinfo is None:
+        raise ValueError("freeze() needs an instant with an offset")
+    fixed = instant.astimezone(_dt.timezone.utc)
+    epoch = fixed.timestamp()
+    _now_utc = lambda: fixed  # noqa: E731
+    _time.time = lambda: epoch
 
 
 def pytest_report_header(config):

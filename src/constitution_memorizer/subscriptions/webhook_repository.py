@@ -1,8 +1,17 @@
-"""SQLite webhook event reservations. Not a user-owned entitlement table."""
+"""SQLite webhook event reservations. Not a user-owned entitlement table.
+
+Rb-1a (R14): a claim on an event — the first reservation, the retry of a
+failed event, the takeover of an abandoned one — is one statement, and the
+claimer is given the row as that statement wrote it (``RETURNING``, which
+needs SQLite 3.35 or later). The row is never read back afterwards to learn
+what was claimed: by the time of a second read the event may be another
+worker's, and its attempt is not this claimer's to write an outcome with.
+"""
 
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 from datetime import datetime
 from typing import Any, Mapping
 from uuid import uuid4
@@ -20,13 +29,15 @@ from constitution_memorizer.subscriptions.models import (
 )
 from constitution_memorizer.subscriptions.repository import _dt_iso, _parse_dt, _utc_now
 
-_SELECT = """
-    SELECT id, provider, provider_event_id, event_name, provider_subscription_id,
-           event_created_at, received_at, payload_sha256, processing_status,
-           attempt_count, processed_at, last_error_code, created_at, updated_at,
-           provider_payment_id, provider_dispute_id
-    FROM subscription_webhook_event
+_COLUMNS = """
+    id, provider, provider_event_id, event_name, provider_subscription_id,
+    event_created_at, received_at, payload_sha256, processing_status,
+    attempt_count, processed_at, last_error_code, created_at, updated_at,
+    provider_payment_id, provider_dispute_id
 """
+_SELECT = "SELECT" + _COLUMNS + "FROM subscription_webhook_event"
+# What a claiming statement hands its caller: the row as it has just written it.
+_RETURNING = "RETURNING" + _COLUMNS
 
 
 def _optional(row: Mapping[str, Any], key: str) -> Any:
@@ -134,7 +145,7 @@ class SqliteWebhookEventRepository:
         now = _utc_now()
         row_id = str(uuid4())
         try:
-            self.conn.execute(
+            inserted = self.conn.execute(
                 """
                 INSERT INTO subscription_webhook_event (
                     id, provider, provider_event_id, event_name,
@@ -143,7 +154,8 @@ class SqliteWebhookEventRepository:
                     processed_at, last_error_code, created_at, updated_at,
                     provider_payment_id, provider_dispute_id
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'processing', 1, NULL, NULL, ?, ?, ?, ?)
-                """,
+                """
+                + _RETURNING,
                 (
                     row_id,
                     require_provider(provider),
@@ -158,7 +170,7 @@ class SqliteWebhookEventRepository:
                     provider_payment_id,
                     provider_dispute_id,
                 ),
-            )
+            ).fetchall()
             self.conn.commit()
         except sqlite3.IntegrityError as exc:
             existing = self.get_event_by_provider_event_id(
@@ -192,6 +204,7 @@ class SqliteWebhookEventRepository:
                 claimed = self.claim_stale(
                     existing.id,
                     expected_attempt=existing.attempt_count,
+                    stale_before=stale_before,
                     provider_payment_id=provider_payment_id,
                     provider_dispute_id=provider_dispute_id,
                 )
@@ -201,11 +214,8 @@ class SqliteWebhookEventRepository:
                     provider_event_id, provider=provider
                 ) or existing
             return existing, False
-        stored = self.get_event_by_provider_event_id(
-            provider_event_id, provider=provider
-        )
-        assert stored is not None
-        return stored, True
+        # The row as the insert wrote it, not as it is by now.
+        return webhook_event_from_mapping(inserted[0]), True
 
     def claim_failed_for_retry(
         self,
@@ -213,8 +223,11 @@ class SqliteWebhookEventRepository:
         *,
         provider: str = PROVIDER_RAZORPAY,
     ) -> WebhookEvent | None:
+        """Claim a ``failed`` event for another attempt: one statement, which
+        returns the claim it wrote. ``None`` if the event is not ``failed``."""
+
         now = _utc_now()
-        cursor = self.conn.execute(
+        claimed = self.conn.execute(
             """
             UPDATE subscription_webhook_event
             SET processing_status = 'processing',
@@ -224,15 +237,14 @@ class SqliteWebhookEventRepository:
                 updated_at = ?
             WHERE provider = ? AND provider_event_id = ?
               AND processing_status = 'failed'
-            """,
+            """
+            + _RETURNING,
             (now.isoformat(), require_provider(provider), provider_event_id),
-        )
+        ).fetchall()
         self.conn.commit()
-        if cursor.rowcount != 1:
+        if len(claimed) != 1:
             return None
-        return self.get_event_by_provider_event_id(
-            provider_event_id, provider=provider
-        )
+        return webhook_event_from_mapping(claimed[0])
 
     def mark_event_status(
         self,
@@ -305,22 +317,32 @@ class SqliteWebhookEventRepository:
         provider_payment_id: str | None = None,
         provider_dispute_id: str | None = None,
     ) -> WebhookEvent:
-        """Keep the identifiers a delivery named, where the row has none yet."""
+        """Keep the identifiers a delivery named, where the row has none yet.
+
+        Returns the event it was given with the two identifiers as the row now
+        holds them, and nothing else of the row: its status and attempt may by
+        now be another worker's, and the caller's claim is the one it made."""
 
         if not provider_payment_id and not provider_dispute_id:
             return event
-        self.conn.execute(
+        kept = self.conn.execute(
             """
             UPDATE subscription_webhook_event
             SET provider_payment_id = COALESCE(provider_payment_id, ?),
                 provider_dispute_id = COALESCE(provider_dispute_id, ?)
             WHERE id = ?
+            RETURNING provider_payment_id, provider_dispute_id
             """,
             (provider_payment_id, provider_dispute_id, event.id),
-        )
+        ).fetchall()
         self.conn.commit()
-        row = self.conn.execute(_SELECT + " WHERE id = ?", (event.id,)).fetchone()
-        return webhook_event_from_mapping(row) if row is not None else event
+        if not kept:
+            return event
+        return replace(
+            event,
+            provider_payment_id=kept[0]["provider_payment_id"],
+            provider_dispute_id=kept[0]["provider_dispute_id"],
+        )
 
     def list_stale_processing(
         self,
@@ -352,19 +374,30 @@ class SqliteWebhookEventRepository:
         event_id: str,
         *,
         expected_attempt: int,
+        stale_before: datetime,
         provider_payment_id: str | None = None,
         provider_dispute_id: str | None = None,
     ) -> WebhookEvent | None:
         """Take over an abandoned event: one compare-and-set on the row.
 
         Succeeds only if the row is still ``processing`` at the attempt the
-        caller read; of two callers exactly one gets the event, the other
-        ``None``. A new claim restarts the lease (``updated_at``). References
-        a redelivery carries fill the row's empty ones; they never overwrite.
+        caller read **and its claim is still older than** ``stale_before``; of
+        two callers exactly one gets the event, the other ``None``. A new claim
+        restarts the lease (``updated_at``). References a redelivery carries
+        fill the row's empty ones; they never overwrite.
+
+        The lease is rechecked in the same statement as the takeover. Status
+        and attempt alone do not say the claim is still abandoned: a reclaim
+        that puts an event off keeps both and restarts the lease, and a caller
+        that listed the event before that would otherwise take it straight
+        after — a retry with no lease in between.
+
+        The caller is given the row as this statement wrote it, so the attempt
+        it holds is the one it claimed.
         """
 
         now = _utc_now()
-        cursor = self.conn.execute(
+        claimed = self.conn.execute(
             """
             UPDATE subscription_webhook_event
             SET attempt_count = attempt_count + 1,
@@ -376,19 +409,21 @@ class SqliteWebhookEventRepository:
             WHERE id = ?
               AND processing_status = 'processing'
               AND attempt_count = ?
-            """,
+              AND julianday(updated_at) <= julianday(?)
+            """
+            + _RETURNING,
+            # julianday(): the stamps are ISO text, compared as times (to the
+            # millisecond), whatever offset or precision each was written with.
             (
                 provider_payment_id,
                 provider_dispute_id,
                 now.isoformat(),
                 event_id,
                 int(expected_attempt),
+                _dt_iso(stale_before),
             ),
-        )
+        ).fetchall()
         self.conn.commit()
-        if cursor.rowcount != 1:
+        if len(claimed) != 1:
             return None
-        row = self.conn.execute(_SELECT + " WHERE id = ?", (event_id,)).fetchone()
-        if row is None:
-            return None
-        return webhook_event_from_mapping(row)
+        return webhook_event_from_mapping(claimed[0])

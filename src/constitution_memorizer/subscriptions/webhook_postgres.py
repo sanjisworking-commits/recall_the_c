@@ -1,14 +1,19 @@
 """Postgres webhook event reservations. Isolation is application-level.
 
 Rb-1a (R14): the claim on an event is a lease on its row (``updated_at`` while
-``processing``), taken over by one compare-and-set on ``attempt_count``. The
-two reference columns of migration 20261202_0029 are optional at run time:
+``processing``), taken over by one compare-and-set on ``attempt_count`` and on
+the lease itself. Every claiming statement returns the row it wrote
+(``RETURNING``), and that is the claim its caller holds: the row is never read
+back to learn it, because by a second read the event may be another worker's.
+
+The two reference columns of migration 20261202_0029 are optional at run time:
 nothing applies migrations on deploy, so a database still at the earlier
 schema keeps working, without the references, until the migration is applied.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 from uuid import uuid4
@@ -253,6 +258,7 @@ class PostgresWebhookEventRepository:
                 claimed = self.claim_stale(
                     existing.id,
                     expected_attempt=existing.attempt_count,
+                    stale_before=stale_before,
                     provider_payment_id=provider_payment_id,
                     provider_dispute_id=provider_dispute_id,
                 )
@@ -420,25 +426,35 @@ class PostgresWebhookEventRepository:
         provider_payment_id: str | None = None,
         provider_dispute_id: str | None = None,
     ) -> WebhookEvent:
-        """Keep the identifiers a delivery named, where the row has none yet."""
+        """Keep the identifiers a delivery named, where the row has none yet.
+
+        Returns the event it was given with the two identifiers as the row now
+        holds them, and nothing else of the row. This is a second statement
+        after the caller's claim: by now the row's status and attempt may be
+        another worker's, and the caller's claim is the one it made."""
 
         if not (provider_payment_id or provider_dispute_id):
             return event
         if not self.has_reference_columns():
             return event
-        columns = self._columns()
         with self._pool.connection() as conn:
             with conn.cursor(row_factory=self._dict_row) as cur:
                 cur.execute(
                     "UPDATE subscription_webhook_event "
                     "SET provider_payment_id = COALESCE(provider_payment_id, %s), "
                     "provider_dispute_id = COALESCE(provider_dispute_id, %s) "
-                    "WHERE id = %s RETURNING " + columns,
+                    "WHERE id = %s RETURNING provider_payment_id, provider_dispute_id",
                     (provider_payment_id, provider_dispute_id, event.id),
                 )
                 row = cur.fetchone()
                 conn.commit()
-        return webhook_event_from_mapping(row) if row is not None else event
+        if row is None:
+            return event
+        return replace(
+            event,
+            provider_payment_id=row["provider_payment_id"],
+            provider_dispute_id=row["provider_dispute_id"],
+        )
 
     def list_stale_processing(
         self,
@@ -466,11 +482,18 @@ class PostgresWebhookEventRepository:
         event_id: str,
         *,
         expected_attempt: int,
+        stale_before: datetime,
         provider_payment_id: str | None = None,
         provider_dispute_id: str | None = None,
     ) -> WebhookEvent | None:
         """Take over an abandoned event: one compare-and-set on the row. Of two
-        callers that read the same attempt, exactly one gets the event."""
+        callers that read the same attempt, exactly one gets the event.
+
+        The lease is part of the condition: the row must still be
+        ``processing`` at ``expected_attempt`` **and** its claim still older
+        than ``stale_before``. A reclaim that puts an event off keeps status
+        and attempt and restarts the lease; without the recheck a caller that
+        listed the event before that would take it straight after."""
 
         now = _utc_now()
         columns = self._columns()
@@ -481,8 +504,8 @@ class PostgresWebhookEventRepository:
                     "SET attempt_count = attempt_count + 1, last_error_code = NULL, "
                     "processed_at = NULL, updated_at = %s "
                     "WHERE id = %s AND processing_status = 'processing' "
-                    "AND attempt_count = %s RETURNING " + columns,
-                    (now, event_id, int(expected_attempt)),
+                    "AND attempt_count = %s AND updated_at <= %s RETURNING " + columns,
+                    (now, event_id, int(expected_attempt), stale_before),
                 )
                 row = cur.fetchone()
                 conn.commit()
