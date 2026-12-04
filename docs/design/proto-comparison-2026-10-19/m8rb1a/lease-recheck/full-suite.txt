@@ -1,0 +1,33 @@
+# Full local suite on branch pg-m8rb1a-determinism, 2026-12-04 (Asia/Kolkata); no other long run beside any of them
+
+$ PYTHONPATH=src <python> -m pytest -m "not integration" -q -rs -p no:cacheprovider
+
+## full-suite-1235344-run1
+HEAD 1235344e; tracked changes: 0; started 2026-12-04 11:37:39 IST
+4492 passed, 164 skipped, 25 deselected, 20 warnings in 503.93s (0:08:23)
+pytest exit 0; finished 11:46:06 IST
+skips by reason:
+    155  could not import 'playwright': No module named 'playwright'
+    4  reviewed corpus not present
+    3  parsed corpus (data/output/constitution.json) not present
+    2  full corpus missing
+
+## full-suite-1235344-run2
+HEAD 1235344e; tracked changes: 0; started 2026-12-04 11:49:52 IST
+4492 passed, 164 skipped, 25 deselected, 20 warnings in 495.92s (0:08:15)
+pytest exit 0; finished 11:58:10 IST
+skips by reason:
+    155  could not import 'playwright': No module named 'playwright'
+    4  reviewed corpus not present
+    3  parsed corpus (data/output/constitution.json) not present
+    2  full corpus missing
+
+## full-suite-092358e-run1
+HEAD 092358e2; tracked changes: 0; started 2026-12-04 12:03:17 IST
+4492 passed, 164 skipped, 25 deselected, 20 warnings in 503.19s (0:08:23)
+pytest exit 0; finished 12:11:42 IST
+skips by reason:
+    155  could not import 'playwright': No module named 'playwright'
+    4  reviewed corpus not present
+    3  parsed corpus (data/output/constitution.json) not present
+    2  full corpus missing

@@ -1,0 +1,202 @@
+{
+ "made_on": "2026-12-04, 11:33-11:37 IST, one machine (Asia/Kolkata), tool at 1235344",
+ "rows_sha256": "SHA-256 of the rows alone (JSON, sorted keys): equal for two runs exactly when every recorded field of every row is equal",
+ "note": "rows a57718c53b0f\u2026 is also the digest of the six --tick-saves runs of 2026-12-02 (determinism/readback/runs.json)",
+ "runs": [
+  {
+   "run": "asof-dec2-0130",
+   "how": "this branch, --as-of 2026-12-02T01:30:00+05:30 --tick-saves (the UTC date is still 1 December)",
+   "commit_read": "1235344e",
+   "clock": {
+    "as_of": "2026-12-02T01:30:00+05:30",
+    "pinned": true,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-02"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "c3072f2e12e43daecc0c24152ee05e0f438ff5f9f685fae43acc8ecb90c26fb7",
+   "rows_sha256": "bcac478071939a91a3b4bcba2a42260022e4854da533bd9b84cf5a7ef0236d7b"
+  },
+  {
+   "run": "asof-dec2-0130-started-in-utc",
+   "how": "the same, from a process started with TZ=UTC",
+   "commit_read": "1235344e",
+   "clock": {
+    "as_of": "2026-12-02T01:30:00+05:30",
+    "pinned": true,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-02"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "c3072f2e12e43daecc0c24152ee05e0f438ff5f9f685fae43acc8ecb90c26fb7",
+   "rows_sha256": "bcac478071939a91a3b4bcba2a42260022e4854da533bd9b84cf5a7ef0236d7b"
+  },
+  {
+   "run": "asof-dec2-0917",
+   "how": "this branch, --as-of 2026-12-02T09:17:05+05:30 --tick-saves (the moment the evidence of 2 December was made at)",
+   "commit_read": "1235344e",
+   "clock": {
+    "as_of": "2026-12-02T09:17:05+05:30",
+    "pinned": true,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-02"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "acf8daa39125dd7b5836291236c6199733df36be579cc9dbe56156ed10d7309a",
+   "rows_sha256": "a57718c53b0f5670e30dbfa1b474c1a47874e447ef02ec8d45fc932de33bd415"
+  },
+  {
+   "run": "asof-dec2-235958",
+   "how": "this branch, --as-of 2026-12-02T23:59:58+05:30 --tick-saves (two seconds before midnight; the run takes 14 s)",
+   "commit_read": "1235344e",
+   "clock": {
+    "as_of": "2026-12-02T23:59:58+05:30",
+    "pinned": true,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-02"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "3818c0e89a66f595ebddd8f0c03c695ac83f95a0c86a61c1d37310eab09e61f7",
+   "rows_sha256": "a57718c53b0f5670e30dbfa1b474c1a47874e447ef02ec8d45fc932de33bd415"
+  },
+  {
+   "run": "asof-dec4-noon-1",
+   "how": "this branch, --as-of 2026-12-04T12:00:00+05:30 --tick-saves",
+   "commit_read": "1235344e",
+   "clock": {
+    "as_of": "2026-12-04T12:00:00+05:30",
+    "pinned": true,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-04"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "7294c250e245b199fcb799984acba2372f6d8ce3f051f512884f0ac4713be0e0",
+   "rows_sha256": "34d47aa8eb4143d1593ef15aa5daca7308d892aa9cb7896578ce8dd4921800a7"
+  },
+  {
+   "run": "asof-dec4-noon-2",
+   "how": "this branch, --as-of 2026-12-04T12:00:00+05:30 --tick-saves",
+   "commit_read": "1235344e",
+   "clock": {
+    "as_of": "2026-12-04T12:00:00+05:30",
+    "pinned": true,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-04"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "7294c250e245b199fcb799984acba2372f6d8ce3f051f512884f0ac4713be0e0",
+   "rows_sha256": "34d47aa8eb4143d1593ef15aa5daca7308d892aa9cb7896578ce8dd4921800a7"
+  },
+  {
+   "run": "asof-dec4-noon-3",
+   "how": "this branch, --as-of 2026-12-04T12:00:00+05:30 --tick-saves",
+   "commit_read": "1235344e",
+   "clock": {
+    "as_of": "2026-12-04T12:00:00+05:30",
+    "pinned": true,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-04"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "7294c250e245b199fcb799984acba2372f6d8ce3f051f512884f0ac4713be0e0",
+   "rows_sha256": "34d47aa8eb4143d1593ef15aa5daca7308d892aa9cb7896578ce8dd4921800a7"
+  },
+  {
+   "run": "asof-dec4-noon-4",
+   "how": "this branch, --as-of 2026-12-04T12:00:00+05:30 --tick-saves",
+   "commit_read": "1235344e",
+   "clock": {
+    "as_of": "2026-12-04T12:00:00+05:30",
+    "pinned": true,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-04"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "7294c250e245b199fcb799984acba2372f6d8ce3f051f512884f0ac4713be0e0",
+   "rows_sha256": "34d47aa8eb4143d1593ef15aa5daca7308d892aa9cb7896578ce8dd4921800a7"
+  },
+  {
+   "run": "asof-dec4-noon-5",
+   "how": "this branch, --as-of 2026-12-04T12:00:00+05:30 --tick-saves",
+   "commit_read": "1235344e",
+   "clock": {
+    "as_of": "2026-12-04T12:00:00+05:30",
+    "pinned": true,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-04"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "7294c250e245b199fcb799984acba2372f6d8ce3f051f512884f0ac4713be0e0",
+   "rows_sha256": "34d47aa8eb4143d1593ef15aa5daca7308d892aa9cb7896578ce8dd4921800a7"
+  },
+  {
+   "run": "asof-dec4-noon-6",
+   "how": "this branch, --as-of 2026-12-04T12:00:00+05:30 --tick-saves",
+   "commit_read": "1235344e",
+   "clock": {
+    "as_of": "2026-12-04T12:00:00+05:30",
+    "pinned": true,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-04"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "7294c250e245b199fcb799984acba2372f6d8ce3f051f512884f0ac4713be0e0",
+   "rows_sha256": "34d47aa8eb4143d1593ef15aa5daca7308d892aa9cb7896578ce8dd4921800a7"
+  },
+  {
+   "run": "baseline-5385030-asof-dec4-noon-1",
+   "how": "accepted M8-Ra head, read from worktree pg-m8ra with this branch's tool file, the same options",
+   "commit_read": "53850307",
+   "clock": {
+    "as_of": "2026-12-04T12:00:00+05:30",
+    "pinned": true,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-04"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "b8b55885feca07b147e81a32bb5c3c7c2a2e709f983f9accd17a3abf4a52e43f",
+   "rows_sha256": "34d47aa8eb4143d1593ef15aa5daca7308d892aa9cb7896578ce8dd4921800a7"
+  },
+  {
+   "run": "baseline-5385030-asof-dec4-noon-2",
+   "how": "accepted M8-Ra head, read from worktree pg-m8ra with this branch's tool file, the same options",
+   "commit_read": "53850307",
+   "clock": {
+    "as_of": "2026-12-04T12:00:00+05:30",
+    "pinned": true,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-04"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "b8b55885feca07b147e81a32bb5c3c7c2a2e709f983f9accd17a3abf4a52e43f",
+   "rows_sha256": "34d47aa8eb4143d1593ef15aa5daca7308d892aa9cb7896578ce8dd4921800a7"
+  },
+  {
+   "run": "real-clock-tick",
+   "how": "this branch, --tick-saves on the real clock (2026-12-04, 11:36 IST)",
+   "commit_read": "1235344e",
+   "clock": {
+    "as_of": null,
+    "pinned": false,
+    "timezone": "Asia/Kolkata",
+    "today": "2026-12-04"
+   },
+   "save_stamps": "one second apart (--tick-saves)",
+   "rows": 364,
+   "file_sha256": "6dc7dd301f9f818aebfccc6ca80f74a0faa4de510f3e01a2ca9f783500b4e711",
+   "rows_sha256": "34d47aa8eb4143d1593ef15aa5daca7308d892aa9cb7896578ce8dd4921800a7"
+  }
+ ]
+}

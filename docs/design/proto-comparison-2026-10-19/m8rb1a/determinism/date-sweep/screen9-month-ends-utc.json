@@ -1,0 +1,35 @@
+{
+ "tests": [
+  "tests/test_halted_calendar_screen9.py::test_halted_calendar_canonical_month_uses_live_state",
+  "tests/test_expired_calendar_screen9.py::test_expired_calendar_canonical_month_uses_live_state"
+ ],
+ "tz": "UTC",
+ "moments": [
+  "2027-01-31T10:00:00+00:00",
+  "2027-02-28T23:50:00+00:00",
+  "2028-02-29T10:00:00+00:00",
+  "2027-01-16T10:00:00+00:00"
+ ],
+ "count": 4,
+ "all_passed": 4,
+ "skipped_at": [],
+ "failed_at": [],
+ "weekdays_seen": [
+  "Sat",
+  "Sun",
+  "Tue"
+ ],
+ "days_of_month_seen": [
+  16,
+  28,
+  29,
+  31
+ ],
+ "dates_seen_in_tests": [
+  "2027-01-31",
+  "2027-02-28",
+  "2028-02-29",
+  "2027-01-16"
+ ],
+ "not_all_passed": []
+}

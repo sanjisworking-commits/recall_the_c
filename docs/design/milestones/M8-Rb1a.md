@@ -2,14 +2,15 @@
 
 | Item | Value |
 |---|---|
-| Status | **Built. Not accepted.** Verification is in §6; the review for local acceptance is §9 and no acceptance is recorded |
+| Status | **Built. Not accepted.** Verification is in §6; the review for local acceptance is §9 and no acceptance is recorded. A defect found on review on 2026-12-04 is corrected and the candidate changed with it — §6.3 |
 | Authority | The owner's direct answer of 2026-12-02, "Approve Rb-1a", to the question put with plan revision 3 (`M8-Rb-plan.md` §5, §7). The approval covers **M-9 and M-13 only**. It is an approval to build, not an acceptance of what was built |
 | Branch / PR | `pg-m8rb1a-billing-safety` (worktree `pg-m8rb1a`), cut from the documents branch `pg-m8rb-transitions` at `1f10fbd`, itself cut from the accepted M8-Ra head `5385030`; draft PR against `pg-m8ra-edge-states` |
 | Candidate | source `fa5b058`; tests `d4fc43b` (commits, in order: `88d8599` source, `7e7491a` tests, `e0f1970` source, `b9b0a17` tests, `fa5b058` source, `d4fc43b` tests). PR #249 |
+| Candidate from 2026-12-04 | source `689bc21` (on top of `fa5b058`); tests `092358e`; tooling `1235344` — the code and tests at the head of `pg-m8rb1a-determinism`, draft PR #250 against this batch's branch. PR #249 itself is still at `3a33d8b` — §6.3 |
 | Flags | `PLAYGROUND_TIER_MODEL` `monthly` (default). Nothing in this batch reads the flag |
 | Provider | **mocked in every test. Provider behaviour: NOT RUN.** No item here depends on a provider observation |
 | Held | Rb-1b, Rb-2, Rb-3, D5-b, D-G2; merge, deployment, every shared-database migration, `choices` activation |
-| Follow-up | 2026-12-02, branch `pg-m8rb1a-determinism` (from `3a33d8b`): observations O2 and O3 corrected in tests and tooling only — §6.2. Not part of the candidate above; not accepted |
+| Follow-up | 2026-12-02, branch `pg-m8rb1a-determinism` (from `3a33d8b`): observations O2 and O3 corrected in tests and tooling only — §6.2. 2026-12-04, the same branch, after review: the lease race corrected in the source, two test exceptions removed, the read-back given a reference instant; published as draft PR #250 — §6.3. Not accepted |
 
 ## 1. What was approved and what was built
 
@@ -33,7 +34,7 @@ Not in this batch, and not touched: the billing page and its template, every Pla
 |---|---|
 | Durable claim with a lease | The claim is the row itself: status `processing`, its attempt count, and the time it was claimed (`updated_at`). It is valid for **5 minutes** (`EVENT_CLAIM_LEASE`); a handler's own work is bounded far below that. Nothing about an event in progress is held only in memory |
 | Reclaim needs no delivery | `WebhookProcessor.reclaim_abandoned` lists events whose claim is older than the lease and redoes each from what its row kept. Three triggers, none of them a redelivery of that event: (1) the command `scripts/reclaim_webhook_events.py`; (2) one pass when the hosted application starts, on a worker thread, never delaying or failing start-up; (3) a pass of at most 2 events after any authentic delivery has been answered — after the response, so the provider's acknowledgement is never delayed; hosted on a worker thread, locally on the event loop. A redelivery that meets an expired claim also takes it over, with the delivery in hand |
-| One worker per abandoned event | Taking an event over is one compare-and-set on the row: still `processing`, still at the attempt the worker read → attempt + 1 and a new claim time. Of two workers that read the same row exactly one wins; the other does nothing. The per-subscription lock (B1-B02) is taken as on the live path |
+| One worker per abandoned event | Taking an event over is one compare-and-set on the row: still `processing`, still at the attempt the worker read, **and its claim still older than the lease** (the last added on 2026-12-04, below) → attempt + 1 and a new claim time. Of two workers that read the same row exactly one wins; the other does nothing. The per-subscription lock (B1-B02) is taken as on the live path |
 | Outcomes need the claim | Every outcome the processor writes — processed, ignored, unmatched, failed — is conditional on the row still being `processing` at the writer's attempt. A handler whose event was taken over cannot overwrite the new owner's outcome; its delivery is answered 503, not acknowledged |
 | What the row keeps | Two new nullable columns: the payment and the dispute the delivery named. **Identifiers only; the delivery's content is still not stored.** A `charged` event is redone by fetching that payment and its invoice from the provider; a refund by fetching the payment; a dispute by fetching the dispute |
 | An event with no stored identifier | (reserved before the columns existed) Its subscription row is reconciled from the provider; the event is then marked `failed` with `replay_no_reference` — a problem event, visible to support and open to a redelivery. **It is never marked done** |
@@ -50,6 +51,10 @@ Not in this batch, and not touched: the billing page and its template, every Pla
 *A reclaim that failed once was given up.* As first committed (`88d8599`), a reclaim that met a provider outage marked the event `failed`, exactly as a live delivery does. For a live delivery that is right — the provider delivers again. For a reclaim it defeated the purpose: nothing but a redelivery retries a `failed` event, and an event old enough to need reclaiming may have none left. It also contradicted R14's own wording ("after a fixed number of failed reclaims"). Found by re-reading the code against the plan before the first push; corrected in `e0f1970` (the row *A reclaim that cannot finish* above), with three tests. The live path is unchanged.
 
 *The after-delivery pass on the local store.* As pushed at `b9b0a17`, the pass that follows a delivery ran on a worker thread whatever the store. Hosted, that is intended: each repository call takes its own pooled connection, and a slow provider must not hold up other requests. Locally the store is SQLite — one connection shared by the whole process — and a second thread on it could interleave with a request's own writes. Found on review; corrected in `fa5b058`: with a Postgres pool the pass runs on a worker thread, without one it runs on the event loop like every other handler. Two tests pin which thread it runs on in each case. Hosted behaviour did not change.
+
+**A fourth, found on review (2026-12-04) and fixed in `689bc21`; it had not run outside the local tests either.**
+
+*A claim renewed after a scan could still be taken over.* The takeover checked the status and the attempt the caller had read. A reclaim that puts an event off keeps both and restarts the lease (the row *A reclaim that cannot finish*), so a pass that had listed the event before the put-off could take it straight after: a retry with no lease in between, against that row's own rule. It needs a holder still at work after its lease has run out — its work is bounded far below the lease, so a stalled process, not ordinary slowness — and it was found by reading, not seen. The lease is now part of the compare-and-set in both stores (`updated_at <= limit` on Postgres; `julianday(updated_at) <= julianday(limit)` on SQLite, where the stamps are ISO text), and `claim_stale` takes the limit as a required argument. The holder had finished by the time of the second takeover, so the two never worked on the event together, and outcomes were written only under the claim throughout. Tests and evidence: §6.3, `proto-comparison-2026-10-19/m8rb1a/lease-recheck/`.
 
 ## 3. Locks (M-9)
 
@@ -78,7 +83,7 @@ Nothing in this batch is behind the flag: all of it runs for today's users. **No
 
 ## 5. Tests
 
-**New: `tests/test_billing_safety_rb1a.py` — 58 tests, all against a mocked provider.** A "crash" is an exception no handler in the application catches, raised inside a provider call or just before the event's outcome is written: whatever had not been written stays unwritten.
+**New: `tests/test_billing_safety_rb1a.py` — 58 tests (67 cases from 2026-12-04, §6.3), all against a mocked provider.** A "crash" is an exception no handler in the application catches, raised inside a provider call or just before the event's outcome is written: whatever had not been written stays unwritten.
 
 | Group | Pins |
 |---|---|
@@ -91,7 +96,7 @@ Nothing in this batch is behind the flag: all of it runs for today's users. **No
 
 **Mutation check (2026-12-02, on the committed tree `d4fc43b`).** Twenty-two safeguards were each removed in turn and the module run: the claim-conditional outcome; the compare-and-set; the re-read inside the lock for cancel, plan change and completion; takeover of an expired claim; the lease; the attempt limit; busy, provider failure and write failure each treated as final instead of put off; a put-off event marked `failed`; the busy lock uncaught in the cancel route, the completion route and the support reconcile; no reclaim after a delivery; a reclaim after a forged delivery; no identifiers stored; a reference-less event marked done; no start-up pass; the after-delivery pass always on a worker thread, and always on the event loop. **Each of the twenty-two was caught by a named test**, and each file was restored after its run (`git status` clean afterwards).
 
-**Postgres (`tests/test_subscription_billing_postgres.py`, integration marker, local only): 8 new tests** — the columns of `0029`; the compare-and-set and the claim-conditional outcome; recovery by the reclaim pass alone, with the charge; two reclaim passes at once from two threads; **a database without `0029`**; the three billing actions on a pool of one connection; refusal while another session holds the advisory lock; delivery and reclaim on a pool of two. (The message of commit `7e7491a` says nine; eight is the count.)
+**Postgres (`tests/test_subscription_billing_postgres.py`, integration marker, local only): 8 new tests (11 from 2026-12-04, §6.3)** — the columns of `0029`; the compare-and-set and the claim-conditional outcome; recovery by the reclaim pass alone, with the charge; two reclaim passes at once from two threads; **a database without `0029`**; the three billing actions on a pool of one connection; refusal while another session holds the advisory lock; delivery and reclaim on a pool of two. (The message of commit `7e7491a` says nine; eight is the count.)
 
 **Re-pinned, by script, none weakened.** Fifteen modules pin the migration head. Each pin moves from `20261103_0028` to `20261202_0029` with a dated comment; the two that also asserted the head's parent (`test_playground_m10.py`, `test_playground_m11.py`) now assert both links of the chain (`0029` → `0028` → `0027`); `test_free_law_choices.py` keeps every assertion about the ledger revision and adds the new link. Modules: `test_devices_m4a`, `test_free_law_choices`, `test_migrations`, `test_playground_m6`, `m7`, `m8`, `m9`, `m10`, `m11`, `r4`, `r5`, `r6`, `test_playground_stage2_observability`, `test_roster_m5a`, `test_roster_m5b`. No other existing assertion changed.
 
@@ -156,11 +161,53 @@ Made on branch `pg-m8rb1a-determinism`, cut from this branch at `3a33d8b`: `025d
 
 **Found while doing this, not changed** (README §3 beside the evidence).
 
-- *N1 — a read-back is tied to the day, and the half of the day, it is made in.* The pages carry dates; the tool's "today" is the UTC date and the Playground's is the Asia/Kolkata date, so before 05:30 IST the seeded scenario is a different one. The read-backs of row R were made before 05:30 IST; the same source read at 09:17 IST differs from them in 96 body hashes, and the time of day accounts for all of it (read again with the clock shifted to 01:30 IST: 362 identical). **Row R is unaffected** — both its sides were read in one sitting — but both sides of any comparison must be.
-- *N2 — a date-conditional `or`* in `test_halted_calendar_screen9.py` and `test_expired_calendar_screen9.py` (`…canonical_month_uses_live_state`): on a month's last day the check that a scheduled chip is drawn cannot fail. Tried without committing: with the `or …` removed both tests pass at five month ends and three other dates; the chip's link is already checked on that day, its class is not.
+- *N1 — a read-back is tied to the day, and the half of the day, it is made in.* The pages carry dates; the tool's "today" is the UTC date and the Playground's is the Asia/Kolkata date, so before 05:30 IST the seeded scenario is a different one. The read-backs of row R were made before 05:30 IST; the same source read at 09:17 IST differs from them in 96 body hashes, and the time of day accounts for all of it (read again with the clock shifted to 01:30 IST: 362 identical). **Row R is unaffected** — both its sides were read in one sitting — but both sides of any comparison must be. *(2026-12-04: corrected in the tool — `--as-of`, §6.3.)*
+- *N2 — a date-conditional `or`* in `test_halted_calendar_screen9.py` and `test_expired_calendar_screen9.py` (`…canonical_month_uses_live_state`): on a month's last day the check that a scheduled chip is drawn cannot fail. Tried without committing: with the `or …` removed both tests pass at five month ends and three other dates; the chip's link is already checked on that day, its class is not. *(2026-12-04: removed, §6.3.)*
 - *N3 — three Playwright-gated capture tests* guard three assertions with a date-conditional block; they do not run here.
 
 **Not run for this follow-up:** CI (the branch is not pushed); the Postgres integration modules; the Playwright-gated tests.
+
+### 6.3 Review of 2026-12-04 — a lease race corrected, two test exceptions removed, the read-back given a reference instant
+
+A forwarded review of 2026-12-04 asked for four things, in this order. All are on `pg-m8rb1a-determinism`, the branch of §6.2, now published as **draft PR #250** against this batch's branch; PR #249 is still at `3a33d8b`. **`689bc21` changes `src/`: the candidate is no longer the one verified in §6.** §6, §6.1 and §6.2 are kept as written. Nothing in this section is an acceptance.
+
+| Commit | Kind | What |
+|---|---|---|
+| `689bc21` | source | the takeover of an abandoned event rechecks its lease in the same statement (§2, the fourth fault) |
+| `7397375`, `092358e` | tests | that sequence, as two real reclaim passes and at the store, in both databases; the redelivery path; the second commit corrects one of these tests after the mutation check (row M2) |
+| `7c98dcc` | tests | the scheduled-chip check of the two desktop Calendar tests loses its month-end exception (N2 of §6.2) |
+| `1235344` | tooling | `readback_m8.py --as-of`: a reference instant shared by the tool's states and the application's clock; dates in the application's time zone; the settings recorded (N1 of §6.2) |
+
+| # | Check | Commit | Date | Result |
+|---|---|---|---|---|
+| L3 | Full suite, local (`-m "not integration"`), tracked files as committed | `1235344`, `092358e` | 2026-12-04 | **4492 passed, 164 skipped, 25 deselected, 0 failed** each time — twice at `1235344` (504 s, 496 s) and once at `092358e` (503 s), which differs from it in one test (`lease-recheck/full-suite.txt`) |
+| C2 | CI, `workflow_dispatch` (so the unit step executed) | `1235344`, `092358e` | 2026-12-04 | run 47280235680 on `1235344`: **success — 4492 passed, 164 skipped, 25 deselected, 0 failed** (1431 s), the same counts as row L3. `092358e` differs from that commit in one test; the run on the pushed head, which carries this record, is in the checks of PR #250 |
+| P2 | Postgres integration modules on a throwaway local Postgres 17.11, migrations at `0029` | `092358e` | 2026-12-04 | **24 passed** — the 21 of row P and 3 new (`lease-recheck/postgres-run.txt`) |
+| M2 | Mutation check of the lease recheck (`lease-recheck/tools/mutate_lease_recheck.py`) | `092358e` | 2026-12-04 | **6 of 6 caught**, in both stores (`lease-recheck/mutation-check.txt`). The first run, at `1235344`, caught 5: with SQLite's time comparison replaced by a text comparison every test still passed. The test that should have caught it was corrected in `092358e`; the 6 of 6 is the run on that commit |
+| T2 | The two desktop Calendar tests at simulated month ends | `7c98dcc` | 2026-12-04 | passed at the last day of each of 16 months at 10:00 and 23:50 IST, at 4 other dates and at 4 moments under `TZ=UTC` (`determinism/date-sweep/screen9-month-ends*.json`) |
+| R4 | Page read-back, the accepted M8-Ra head `5385030` against this branch, both `--as-of 2026-12-04T12:00:00+05:30 --tick-saves` | `5385030`, `1235344` | 2026-12-04 | **362 identical, 0 changed, 0 in one only** — row R again; six runs of this branch's side are byte-identical |
+| R5 | The read-back's clock (`determinism/readback-clock/`) | `1235344` | 2026-12-04 | the read-back committed on the 2nd is reproduced on the 4th (`--as-of` its moment: 362 identical); a run as of 23:59:58 reads the same pages as one at 09:17 that day; a process started in UTC gives the identical file |
+
+**How the counts follow from row L2.** Nine new cases in `test_billing_safety_rb1a.py`, all passing: 4483 + 9 = 4492. Three new Postgres tests, deselected by the marker: 22 + 3 = 25. Skipped as before: 164 — 155 need Playwright, 9 need corpus files.
+
+**1. The lease race — source.** Described in §2 (the fourth fault). The regression test runs the exact sequence with two real reclaim passes: the holder is slow and its claim runs out, a second pass lists the event, the holder puts it off, the second pass tries to take what it listed. On the source before the change the second pass takes the event (`examined 1, deferred 1`); now it ends `examined 1, lost 1` and calls the provider not at all — on one SQLite file with two connections and on Postgres with two pooled connections. The same sequence is pinned at the store in both databases, and for the other caller of the takeover, a redelivery. The three existing tests that called the takeover now age the claim and pass the limit, and re-age it before each further condition, so that the attempt and the status are each still shown to stop a takeover on their own. No schema change; no other behaviour changes. An independent automated read of the takeover code — given the code and its rules, not the conclusion — reported nothing against the corrected takeover and two further things, each reproduced here and **neither changed**. *A claimer learns which attempt it holds from a second read of the row*: a worker held up for a whole lease between its claiming statement and that read, while another takes the event, is told it holds the other's attempt, and its outcome is then accepted (the SQLite store; on Postgres only through `fill_references` on a redelivery). *A duplicate delivery leaves the local SQLite connection inside an open write transaction.* Both are older than this correction; the first would change `src/` again and is for the owner to direct. `lease-recheck/README.md` has the sequences, the proposed corrections and that read's unverified doubts.
+
+**2. The two Calendar assertions — tests.** `assert any("is-scheduled" …) or scheduled.month != day.month` in `test_halted_calendar_screen9.py` and `test_expired_calendar_screen9.py`: since 2026-11-28 both tests read the following month's page when the chip falls there, so the second half only kept the check from failing on a month's last day. Removed (row T2).
+
+**3. The read-back's clock — tooling.** `--tick-saves` (§6.2) fixed the order of the saves; the read-back was still tied to the moment it was made, and "read both sides in one sitting" can itself cross a date boundary. `--as-of <instant>` is an explicit reference instant: the clock the application reads stands still at it for the whole run, and the states' dates are counted from it. With or without it the states' dates are now the application's (Asia/Kolkata) dates, not UTC dates — which removes the 00:00–05:30 IST edge of N1 — the process runs in that zone whatever the machine's, and `readback.json` records the clock, which the diff tool compares. From 05:30 to midnight IST nothing changes: the read-back of the 2nd is reproduced row for row.
+
+Two things follow that are not changes:
+
+- *Evidence made before 05:30 IST with the old tool* — row R's two read-backs — is not reproduced by the new one, by design: its states were dated from the UTC day. Read as of 02:30 IST that day, 70 of 362 rows differ from it (billing, Calendar, Today, home, Profile). Row R's comparison stands; row R4 repeats it with the corrected tool.
+- *The Devices page prints its dates in UTC.* With the states dated the application's way, two instants on one Asia/Kolkata day read the same pages except Devices (26 rows): it prints "Last seen" and "Registered" as stored, in UTC, without saying so — at 01:30 IST on 2 December, "Last seen 01 Dec 2026 20:00 · Registered 01 Dec 2026". A page, read correctly; **found, not changed**, for the programme.
+
+**4. Publication and CI.** The branch is pushed and is draft PR #250; row C2 is the CI run on the candidate. Nothing is merged; PR #249's branch was not written to.
+
+**A preview deployment was made by the hosting integration, not by this work.** Opening PR #250 made the hosting project build its automatic preview environment for the branch — PR #249 carries the same hosting check — and a push to the branch can be expected to rebuild it. Nothing here ran a deploy command, opened the preview or used it. **Which database and which provider keys that environment is given is not known here, and its isolation has not been verified.** It matters to this batch in particular: the start-up reclaim pass of §2 runs wherever the application starts with a Postgres pool (E6, §8). For the owner to check; §8's "none is asked for" is about deliberate deployment and does not describe these previews.
+
+**What this does not cover, as the review said.** The date sweep of §6.2 (487 dates) is of the one Calendar test, not of the suite. CI has no Postgres service: row P2 is local. Provider behaviour remains NOT RUN.
+
+**Left as separate product findings, by agreement with the review:** the order of carried-forward laws and the overlay lists' missing tie-break (§6.2). The application's ordering is not changed to suit the evidence tool.
 
 ## 7. Differences from the plan's wording, and limits
 
@@ -190,7 +237,8 @@ Prepared for the owner; **no acceptance is recorded**.
 
 - The approved scope is complete: M-9, M-13, the support message, the pinned safeguards, the deterministic tests.
 - Open against it: D1–D7 and the observations O1–O3 of §7; the NOT RUN rows of §6; the schedule (D2) and the migration, which are deployment matters.
-- O2 and O3 have a follow-up on `pg-m8rb1a-determinism` (§6.2): tests and tooling only, waiting for review like the rest. The candidate does not depend on it.
+- O2 and O3 have a follow-up on `pg-m8rb1a-determinism` (§6.2): tests and tooling only, waiting for review like the rest.
+- From 2026-12-04 the candidate is the head of that branch (draft PR #250): it carries the lease recheck of §2 / §6.3, which changes `src/`. A review for local acceptance has to be of that candidate, with rows L3, C2, P2, M2 and R4; rows L, C, P, R and M describe the earlier one. Open against it besides: the two findings of the independent read (§6.3, point 1), neither changed.
 - Not changed by acceptance: Rb-1b, Rb-2, Rb-3, D5-b and D-G2 stay held; the plan as a whole stays unapproved; the activation blockers H2, H3, 5-6b, 5-13 stand.
 
 ## 10. Owner sign-off

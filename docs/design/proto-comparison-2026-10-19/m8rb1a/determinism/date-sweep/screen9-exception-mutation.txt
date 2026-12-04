@@ -1,0 +1,23 @@
+# 2026-12-04, commit 092358e. One temporary change to the Calendar template: a scheduled Playground chip
+# loses its `is-scheduled` class and keeps its link. The two desktop Calendar tests as they are now ("new",
+# 7c98dcc) and as they were at 7397375 ("old", with `or scheduled.month != day.month`), at a simulated
+# month's last day (2027-01-31) and mid-month (2027-01-16). The template was written back afterwards.
+
+template as it is
+    new halted, month's last day       passed
+    new halted, mid-month              passed
+    new expired, month's last day      passed
+    new expired, mid-month             passed
+    old halted, month's last day       passed
+    old halted, mid-month              passed
+    old expired, month's last day      passed
+    old expired, mid-month             passed
+a scheduled Playground chip without its is-scheduled class
+    new halted, month's last day       FAILED
+    new halted, mid-month              FAILED
+    new expired, month's last day      FAILED
+    new expired, mid-month             FAILED
+    old halted, month's last day       passed      <- the exception hid it
+    old halted, mid-month              FAILED
+    old expired, month's last day      passed      <- the exception hid it
+    old expired, mid-month             FAILED
