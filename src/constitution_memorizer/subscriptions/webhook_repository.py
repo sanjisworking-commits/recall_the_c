@@ -192,6 +192,7 @@ class SqliteWebhookEventRepository:
                 claimed = self.claim_stale(
                     existing.id,
                     expected_attempt=existing.attempt_count,
+                    stale_before=stale_before,
                     provider_payment_id=provider_payment_id,
                     provider_dispute_id=provider_dispute_id,
                 )
@@ -352,15 +353,23 @@ class SqliteWebhookEventRepository:
         event_id: str,
         *,
         expected_attempt: int,
+        stale_before: datetime,
         provider_payment_id: str | None = None,
         provider_dispute_id: str | None = None,
     ) -> WebhookEvent | None:
         """Take over an abandoned event: one compare-and-set on the row.
 
         Succeeds only if the row is still ``processing`` at the attempt the
-        caller read; of two callers exactly one gets the event, the other
-        ``None``. A new claim restarts the lease (``updated_at``). References
-        a redelivery carries fill the row's empty ones; they never overwrite.
+        caller read **and its claim is still older than** ``stale_before``; of
+        two callers exactly one gets the event, the other ``None``. A new claim
+        restarts the lease (``updated_at``). References a redelivery carries
+        fill the row's empty ones; they never overwrite.
+
+        The lease is rechecked in the same statement as the takeover. Status
+        and attempt alone do not say the claim is still abandoned: a reclaim
+        that puts an event off keeps both and restarts the lease, and a caller
+        that listed the event before that would otherwise take it straight
+        after — a retry with no lease in between.
         """
 
         now = _utc_now()
@@ -376,13 +385,17 @@ class SqliteWebhookEventRepository:
             WHERE id = ?
               AND processing_status = 'processing'
               AND attempt_count = ?
+              AND julianday(updated_at) <= julianday(?)
             """,
+            # julianday(): the stamps are ISO text, compared as times (to the
+            # millisecond), whatever offset or precision each was written with.
             (
                 provider_payment_id,
                 provider_dispute_id,
                 now.isoformat(),
                 event_id,
                 int(expected_attempt),
+                _dt_iso(stale_before),
             ),
         )
         self.conn.commit()
