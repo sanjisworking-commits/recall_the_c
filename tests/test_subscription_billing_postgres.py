@@ -414,8 +414,12 @@ def test_rb1a_claim_is_one_compare_and_set_and_outcomes_need_the_claim(pool, cle
     )
     assert [e.provider_event_id for e in listed if e.provider_event_id == "pgb_cas"] == ["pgb_cas"]
 
-    winner = events.claim_stale(first.id, expected_attempt=1)
-    loser = events.claim_stale(first.id, expected_attempt=1)
+    stale_before = datetime.now(timezone.utc) - EVENT_CLAIM_LEASE
+    winner = events.claim_stale(first.id, expected_attempt=1, stale_before=stale_before)
+    # Even with the winner's claim as old as the lease again, the attempt both
+    # callers read is no longer the row's.
+    _age_pg(pool, "pgb_cas")
+    loser = events.claim_stale(first.id, expected_attempt=1, stale_before=stale_before)
     assert winner is not None and winner.attempt_count == 2
     assert loser is None
 
@@ -426,7 +430,183 @@ def test_rb1a_claim_is_one_compare_and_set_and_outcomes_need_the_claim(pool, cle
     with pytest.raises(WebhookClaimLost):
         events.mark_event_status(first.id, "failed", expected_attempt=2)
     assert events.get_event_by_provider_event_id("pgb_cas").processing_status == "processed"
-    assert events.claim_stale(first.id, expected_attempt=2) is None
+    # A finished event cannot be claimed at all, however old its last write.
+    _age_pg(pool, "pgb_cas")
+    assert events.claim_stale(first.id, expected_attempt=2, stale_before=stale_before) is None
+
+
+def test_rb1a_a_claim_renewed_after_the_scan_is_not_taken_over(pool, clean_rb1a):
+    """Found on review, 2026-12-04. At the store: a scanner lists an abandoned
+    event; the worker that holds it at that attempt puts it off — same status,
+    same attempt, lease restarted; the scanner's takeover must then fail,
+    because the lease is part of the compare-and-set."""
+
+    events = PostgresWebhookEventRepository(pool)
+    first, _ = events.reserve_event(
+        provider_event_id="pgb_put_off", event_name="subscription.charged", payload_sha256="aa"
+    )
+    stale_before = datetime.now(timezone.utc) - EVENT_CLAIM_LEASE
+    # A claim inside its lease is its owner's, whatever the caller read.
+    assert events.claim_stale(first.id, expected_attempt=1, stale_before=stale_before) is None
+    _age_pg(pool, "pgb_put_off")
+    seen = [
+        e
+        for e in events.list_stale_processing(stale_before=stale_before)
+        if e.provider_event_id == "pgb_put_off"
+    ]
+    assert [(e.processing_status, e.attempt_count) for e in seen] == [("processing", 1)]  # the scan
+
+    events.mark_event_status(first.id, "processing", error_code="provider", expected_attempt=1)
+    renewed = events.get_event_by_provider_event_id("pgb_put_off")
+    assert (renewed.processing_status, renewed.attempt_count) == ("processing", 1)
+    assert renewed.updated_at > stale_before  # only the lease moved
+
+    taken = events.claim_stale(first.id, expected_attempt=1, stale_before=stale_before)
+
+    assert taken is None
+    after = events.get_event_by_provider_event_id("pgb_put_off")
+    assert (after.processing_status, after.attempt_count, after.last_error_code) == (
+        "processing", 1, "provider",
+    )
+    assert after.updated_at == renewed.updated_at
+    # A lease later it is abandoned again, and is taken.
+    _age_pg(pool, "pgb_put_off")
+    again = events.claim_stale(first.id, expected_attempt=1, stale_before=stale_before)
+    assert again is not None and again.attempt_count == 2
+
+
+def test_rb1a_a_reclaim_pass_leaves_an_event_whose_lease_was_renewed_after_it_listed_it(
+    pool, clean_rb1a
+):
+    """The same sequence with two real passes on two connections: the holder is
+    slow, its claim runs out, the scanner lists the event, the holder puts it
+    off, the scanner tries to take what it listed — and gets nothing."""
+
+    subs = clean_rb1a
+    _seed_pg(subs, "sub_pg_r3")
+    fake = FakeProvider()
+    holder, events, _charges, _raw_body = _abandon_charge(
+        pool, fake, "sub_pg_r3", "pgb_renewed", "pgb_pay_3"
+    )
+    _age_pg(pool, "pgb_renewed")
+    fetches_before = len(fake.fetches)
+    scanner_has_listed = threading.Event()
+    holder_has_put_it_off = threading.Event()
+    scanned: list = []
+    errors: list[str] = []
+
+    def scanner():
+        try:
+            processor, scanner_events, _c = _full_processor(pool, fake)
+            real_list = scanner_events.list_stale_processing
+
+            def listed(**kwargs):
+                rows = [e for e in real_list(**kwargs) if e.provider_event_id == "pgb_renewed"]
+                scanner_has_listed.set()
+                if not holder_has_put_it_off.wait(timeout=10):
+                    raise AssertionError("the holder never put the event off")
+                return rows
+
+            scanner_events.list_stale_processing = listed
+            scanned.append(processor.reclaim_abandoned())
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(repr(exc))
+
+    thread = threading.Thread(target=scanner)
+    calls = {"n": 0}
+
+    def slow_then_down(subscription_id: str):
+        fake.fetches.append(subscription_id)
+        calls["n"] += 1
+        if calls["n"] == 1:
+            _age_pg(pool, "pgb_renewed")  # the holder has been in this call longer than the lease
+            thread.start()
+            assert scanner_has_listed.wait(timeout=10)
+        raise SubscriptionNetworkError("down")
+
+    fake.fetch_subscription = slow_then_down
+    put_off = holder.reclaim_abandoned()
+    renewed = events.get_event_by_provider_event_id("pgb_renewed")
+    holder_has_put_it_off.set()
+    thread.join(timeout=20)
+    assert not thread.is_alive()
+
+    assert errors == [], errors
+    assert (put_off.deferred, put_off.problem) == (1, 0)
+    assert (renewed.processing_status, renewed.attempt_count, renewed.last_error_code) == (
+        "processing", 2, "provider",
+    )
+    assert [(s.examined, s.lost, s.completed, s.deferred, s.problem) for s in scanned] == [
+        (1, 1, 0, 0, 0)
+    ]
+    after = events.get_event_by_provider_event_id("pgb_renewed")
+    assert (after.processing_status, after.attempt_count, after.last_error_code) == (
+        "processing", 2, "provider",
+    )
+    assert after.updated_at == renewed.updated_at  # the row was not touched again
+    assert len(fake.fetches) == fetches_before + 1  # the holder's one call; the scanner made none
+    assert fake.payment_fetches == []
+    with pool.connection() as conn:
+        held = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 872013"
+        ).fetchone()
+    assert int(held[0]) == 0
+
+
+def test_rb1a_a_redelivery_takes_an_expired_claim_and_not_one_renewed_after_it_read_the_row(
+    pool, clean_rb1a
+):
+    """The other caller of the takeover, on Postgres: a redelivery that meets a
+    claim whose lease has run out. If the reclaim holding the event puts it off
+    between the redelivery's read and its takeover, the redelivery owns nothing;
+    otherwise it takes the event and completes it."""
+
+    subs = clean_rb1a
+    row = _seed_pg(subs, "sub_pg_r4")
+    fake = FakeProvider()
+    processor, events, charges, raw = _abandon_charge(
+        pool, fake, "sub_pg_r4", "pgb_redelivered", "pgb_pay_4"
+    )
+    _age_pg(pool, "pgb_redelivered")
+    first = events.get_event_by_provider_event_id("pgb_redelivered")
+    held = events.claim_stale(
+        first.id, expected_attempt=1, stale_before=datetime.now(timezone.utc) - EVENT_CLAIM_LEASE
+    )
+    assert held is not None and held.attempt_count == 2
+    _age_pg(pool, "pgb_redelivered")  # the reclaim holding it is slow: its claim has run out
+    real_claim = events.claim_stale
+    put_off = []
+
+    def put_off_first(event_id, **kwargs):
+        put_off.append(
+            events.mark_event_status(
+                event_id, "processing", error_code="provider", expected_attempt=2
+            )
+        )
+        return real_claim(event_id, **kwargs)
+
+    events.claim_stale = put_off_first
+    fetches = len(fake.fetches)
+
+    again = processor.process_delivery(raw, _sign_body(raw, WHSEC), "pgb_redelivered")
+
+    assert len(put_off) == 1  # the redelivery did reach the takeover
+    assert (again.status_code, again.owned) == (200, False)
+    assert len(fake.fetches) == fetches
+    kept = events.get_event_by_provider_event_id("pgb_redelivered")
+    assert (kept.processing_status, kept.attempt_count, kept.last_error_code) == (
+        "processing", 2, "provider",
+    )
+    assert kept.updated_at == put_off[0].updated_at
+    assert charges.get_charge_by_payment_id("pgb_pay_4") is None
+
+    events.claim_stale = real_claim
+    _age_pg(pool, "pgb_redelivered")
+    taken = processor.process_delivery(raw, _sign_body(raw, WHSEC), "pgb_redelivered")
+    assert (taken.status_code, taken.owned, taken.processing_status) == (200, True, "processed")
+    assert events.get_event_by_provider_event_id("pgb_redelivered").attempt_count == 3
+    charge = charges.get_charge_by_payment_id("pgb_pay_4")
+    assert charge is not None and charge.user_subscription_id == row.id
 
 
 def test_rb1a_crash_is_recovered_by_the_reclaim_pass_alone(pool, clean_rb1a):

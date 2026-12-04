@@ -604,21 +604,132 @@ def test_reclaim_is_bounded_by_its_limit_and_takes_the_oldest_claims_first():
 # R14 / X12 — one worker per abandoned event
 # --------------------------------------------------------------------------- #
 def test_claiming_an_abandoned_event_is_one_compare_and_set():
+    """Three conditions, each shown on its own: the lease has run out, the
+    attempt is the one the caller read, the event is still in progress."""
+
     _processor_, _fake, subs, events, _service = _processor()
     events.reserve_event(
         provider_event_id="evt_cas", event_name="subscription.charged", payload_sha256="aa"
     )
+    stale_before = datetime.now(timezone.utc) - EVENT_CLAIM_LEASE
     seen_by_both = _event(events, "evt_cas")
+    # A claim inside its lease is its owner's, whatever the caller read.
+    assert events.claim_stale(seen_by_both.id, expected_attempt=1, stale_before=stale_before) is None
+    assert _event(events, "evt_cas").attempt_count == 1
+    _age(subs.conn, "evt_cas")
 
-    winner = events.claim_stale(seen_by_both.id, expected_attempt=seen_by_both.attempt_count)
-    loser = events.claim_stale(seen_by_both.id, expected_attempt=seen_by_both.attempt_count)
+    winner = events.claim_stale(
+        seen_by_both.id, expected_attempt=seen_by_both.attempt_count, stale_before=stale_before
+    )
+    # Even with the winner's claim as old as the lease again, the attempt both
+    # callers read is no longer the row's.
+    _age(subs.conn, "evt_cas")
+    loser = events.claim_stale(
+        seen_by_both.id, expected_attempt=seen_by_both.attempt_count, stale_before=stale_before
+    )
 
     assert winner is not None and winner.attempt_count == 2
     assert loser is None
     assert _event(events, "evt_cas").attempt_count == 2
-    # A finished event cannot be claimed at all.
+    # A finished event cannot be claimed at all, however old its last write.
     events.mark_event_status(winner.id, "processed", expected_attempt=2)
-    assert events.claim_stale(winner.id, expected_attempt=2) is None
+    _age(subs.conn, "evt_cas")
+    assert events.claim_stale(winner.id, expected_attempt=2, stale_before=stale_before) is None
+    assert _event(events, "evt_cas").processing_status == "processed"
+
+
+def test_a_claim_renewed_after_the_scan_is_not_taken_over():
+    """The same sequence as the two-pass test below, at the store: list, the
+    holder puts the event off (same status, same attempt, new lease), claim."""
+
+    _p, _fake, subs, events, _service = _processor()
+    events.reserve_event(
+        provider_event_id="evt_put_off", event_name="subscription.charged", payload_sha256="aa"
+    )
+    _age(subs.conn, "evt_put_off")
+    stale_before = datetime.now(timezone.utc) - EVENT_CLAIM_LEASE
+    (seen,) = events.list_stale_processing(stale_before=stale_before)  # the scan
+
+    events.mark_event_status(seen.id, "processing", error_code="provider", expected_attempt=1)
+    renewed = _event(events, "evt_put_off")
+    assert (renewed.processing_status, renewed.attempt_count) == ("processing", seen.attempt_count)
+    assert renewed.updated_at > stale_before  # only the lease moved
+
+    taken = events.claim_stale(
+        seen.id, expected_attempt=seen.attempt_count, stale_before=stale_before
+    )
+
+    assert taken is None
+    after = _event(events, "evt_put_off")
+    assert (after.processing_status, after.attempt_count, after.last_error_code) == (
+        "processing", 1, "provider",
+    )
+    assert after.updated_at == renewed.updated_at
+    # A lease later it is abandoned again, and is taken.
+    _age(subs.conn, "evt_put_off")
+    again = events.claim_stale(seen.id, expected_attempt=1, stale_before=stale_before)
+    assert again is not None and again.attempt_count == 2
+
+
+def test_the_takeover_and_the_list_agree_on_when_a_lease_has_run_out():
+    _p, _fake, subs, events, _service = _processor()
+    stale_before = datetime(2026, 12, 4, 10, 35, tzinfo=timezone.utc)
+    for event_id, claimed_at in (
+        ("evt_at_the_limit", stale_before),
+        ("evt_inside_it", stale_before + timedelta(seconds=1)),
+    ):
+        events.reserve_event(
+            provider_event_id=event_id, event_name="invoice.paid", payload_sha256="aa"
+        )
+        subs.conn.execute(
+            "UPDATE subscription_webhook_event SET updated_at = ? WHERE provider_event_id = ?",
+            (claimed_at.isoformat(), event_id),
+        )
+    subs.conn.commit()
+
+    listed = [e.provider_event_id for e in events.list_stale_processing(stale_before=stale_before)]
+    taken = [
+        event_id
+        for event_id in ("evt_at_the_limit", "evt_inside_it")
+        if events.claim_stale(
+            _event(events, event_id).id, expected_attempt=1, stale_before=stale_before
+        )
+    ]
+
+    assert listed == ["evt_at_the_limit"]
+    assert taken == listed
+
+
+@pytest.mark.parametrize(
+    "claimed_at",
+    [
+        "2026-12-04T10:30:00+00:00",
+        "2026-12-04T10:30:00.250000+00:00",
+        "2026-12-04T16:00:00+05:30",
+        "2026-12-04T10:30:00Z",
+        "2026-12-04T10:30:00",
+    ],
+)
+def test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written(claimed_at: str):
+    """The stamps are ISO text. One instant, five spellings: each is five
+    minutes before the limit and is taken; none is, against a limit before it."""
+
+    _p, _fake, subs, events, _service = _processor()
+    events.reserve_event(
+        provider_event_id="evt_spelt", event_name="invoice.paid", payload_sha256="aa"
+    )
+    subs.conn.execute(
+        "UPDATE subscription_webhook_event SET updated_at = ? WHERE provider_event_id = 'evt_spelt'",
+        (claimed_at,),
+    )
+    subs.conn.commit()
+    event_id = _event(events, "evt_spelt").id
+
+    too_early = datetime(2026, 12, 4, 10, 29, 59, tzinfo=timezone.utc)
+    assert events.claim_stale(event_id, expected_attempt=1, stale_before=too_early) is None
+    limit = datetime(2026, 12, 4, 16, 5, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    taken = events.claim_stale(event_id, expected_attempt=1, stale_before=limit)
+    assert taken is not None and taken.attempt_count == 2
 
 
 def test_two_reclaim_passes_at_once_process_an_abandoned_event_exactly_once(tmp_path: Path):
@@ -670,6 +781,149 @@ def test_two_reclaim_passes_at_once_process_an_abandoned_event_exactly_once(tmp_
     read.close()
 
 
+def test_a_reclaim_pass_leaves_an_event_whose_lease_was_renewed_after_it_listed_it(tmp_path: Path):
+    """Found on review, 2026-12-04. The exact sequence, with two real passes:
+
+    1. a reclaim (the holder) takes an abandoned event and is slow — its claim
+       runs out while it is still inside a provider call;
+    2. a second pass (the scanner) lists that event as abandoned: ``processing``,
+       at the holder's attempt, its claim older than the lease;
+    3. the holder's call fails and it puts the event off — the row stays
+       ``processing`` at the same attempt and its lease is restarted;
+    4. the scanner tries to take what it listed.
+
+    Status and attempt are still what the scanner read; only the lease moved.
+    The takeover rechecks the lease in the same statement, so the scanner gets
+    nothing: one worker per event, and the next attempt no sooner than one
+    lease after the put-off."""
+
+    path = tmp_path / "renewed.db"
+    setup = _file_sqlite(path)
+    ensure_sqlite_schema(setup)
+    _seed_active(SqliteSubscriptionRepository(setup))
+    fake = FakeProvider()
+    _renewed(fake)
+    first, *_ = _processor(setup, fake)
+    _crash_in_delivery(first, fake, _charged_payload(), "evt_renewed", at="fetch_error")
+    _age(setup, "evt_renewed")
+    fetches_before = len(fake.fetches)
+    scanner_has_listed = threading.Event()
+    holder_has_put_it_off = threading.Event()
+    scanned: list = []
+    errors: list[str] = []
+
+    def scanner():
+        try:
+            conn = _file_sqlite(path)
+            processor, _f, _s, events, _svc = _processor(conn, fake)
+            real_list = events.list_stale_processing
+
+            def listed(**kwargs):
+                rows = real_list(**kwargs)
+                scanner_has_listed.set()  # step 2 is done …
+                if not holder_has_put_it_off.wait(timeout=5):  # … and step 4 waits for step 3
+                    raise AssertionError("the holder never put the event off")
+                return rows
+
+            events.list_stale_processing = listed
+            scanned.append(processor.reclaim_abandoned())
+            conn.close()
+        except BaseException as exc:  # noqa: BLE001 — reported by the test, not lost in a thread
+            errors.append(repr(exc))
+
+    thread = threading.Thread(target=scanner)
+    holder, _f, subs, events, _svc = _processor(setup, fake)
+    calls = {"n": 0}
+
+    def slow_then_down(subscription_id: str):
+        fake.fetches.append(subscription_id)
+        calls["n"] += 1
+        if calls["n"] == 1:
+            # Step 1: the holder has been inside this call for longer than the lease.
+            _age(setup, "evt_renewed")
+            thread.start()
+            assert scanner_has_listed.wait(timeout=5)
+        raise SubscriptionNetworkError("down")
+
+    fake.fetch_subscription = slow_then_down
+    put_off = holder.reclaim_abandoned()  # claims at attempt 2; steps 1 and 3 happen inside
+    renewed = _event(events, "evt_renewed")
+    holder_has_put_it_off.set()
+    thread.join(timeout=8)
+    assert not thread.is_alive()
+
+    assert errors == [], errors
+    assert (put_off.examined, put_off.deferred) == (1, 1)
+    assert (renewed.processing_status, renewed.attempt_count, renewed.last_error_code) == (
+        "processing", 2, "provider",
+    )
+    assert renewed.updated_at > datetime.now(timezone.utc) - EVENT_CLAIM_LEASE  # a fresh lease
+    # The scanner saw the event and did not get it.
+    assert [(s.examined, s.lost, s.completed, s.deferred, s.problem) for s in scanned] == [
+        (1, 1, 0, 0, 0)
+    ]
+    after = _event(events, "evt_renewed")
+    assert (after.processing_status, after.attempt_count, after.last_error_code) == (
+        "processing", 2, "provider",
+    )
+    assert after.updated_at == renewed.updated_at  # the row was not touched again
+    assert len(fake.fetches) == fetches_before + 1  # the holder's one call; the scanner made none
+    assert fake.payment_fetches == []
+    setup.close()
+
+
+def test_a_redelivery_does_not_take_over_a_claim_renewed_after_it_read_the_row():
+    """The other caller of the takeover. A redelivery reads the row — in
+    progress, its claim older than the lease — and before it takes the claim
+    the reclaim that holds the event puts it off. The redelivery then owns
+    nothing: it is acknowledged as a duplicate and does no work."""
+
+    processor, fake, subs, events, _service = _processor()
+    row = _seed_active(subs)
+    _renewed(fake)
+    _crash_in_delivery(processor, fake, _charged_payload(), "evt_redelivered", at="fetch_error")
+    _age(subs.conn, "evt_redelivered")
+    held = events.claim_stale(  # the reclaim that holds the event, at attempt 2 …
+        _event(events, "evt_redelivered").id,
+        expected_attempt=1,
+        stale_before=datetime.now(timezone.utc) - EVENT_CLAIM_LEASE,
+    )
+    assert held is not None and held.attempt_count == 2
+    _age(subs.conn, "evt_redelivered")  # … and slow: its claim has run out
+    real_claim = events.claim_stale
+    put_off = []
+
+    def put_off_first(event_id, **kwargs):
+        # between the redelivery's read of the row and its takeover
+        put_off.append(
+            events.mark_event_status(
+                event_id, "processing", error_code="provider", expected_attempt=2
+            )
+        )
+        return real_claim(event_id, **kwargs)
+
+    events.claim_stale = put_off_first
+    fetches = len(fake.fetches)
+
+    again = _deliver_payload(processor, _charged_payload(), "evt_redelivered")
+
+    assert len(put_off) == 1  # the redelivery did reach the takeover
+    assert (again.status_code, again.owned) == (200, False)
+    assert len(fake.fetches) == fetches
+    kept = _event(events, "evt_redelivered")
+    assert (kept.processing_status, kept.attempt_count, kept.last_error_code) == (
+        "processing", 2, "provider",
+    )
+    assert kept.updated_at == put_off[0].updated_at
+    assert SqliteChargeRepository(subs.conn).list_charges_for_subscription(row.id) == []
+    # Without the put-off the same redelivery does take an expired claim over.
+    events.claim_stale = real_claim
+    _age(subs.conn, "evt_redelivered")
+    taken = _deliver_payload(processor, _charged_payload(), "evt_redelivered")
+    assert (taken.status_code, taken.owned, taken.processing_status) == (200, True, "processed")
+    assert _event(events, "evt_redelivered").attempt_count == 3
+
+
 def test_a_handler_that_outlives_its_lease_cannot_overwrite_the_new_owner():
     """The first handler is slow, not dead. Its event is taken over and
     finished while it is still inside a provider call; when it returns it may
@@ -715,7 +969,10 @@ def test_an_outcome_is_written_only_while_the_claim_is_held():
         provider_event_id="evt_claim", event_name="subscription.charged", payload_sha256="aa"
     )
     first = _event(events, "evt_claim")
-    second = events.claim_stale(first.id, expected_attempt=1)
+    _age(subs.conn, "evt_claim")
+    second = events.claim_stale(
+        first.id, expected_attempt=1, stale_before=datetime.now(timezone.utc) - EVENT_CLAIM_LEASE
+    )
 
     with pytest.raises(WebhookClaimLost):
         events.mark_event_status(first.id, "failed", error_code="internal", expected_attempt=1)
