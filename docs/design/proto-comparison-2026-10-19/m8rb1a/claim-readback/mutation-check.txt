@@ -1,0 +1,61 @@
+# 2026-12-04 16:09 IST, commit bc9ccff4 (source a03b2575); Postgres: throwaway local 17.11 on 127.0.0.1:54329
+$ PLAYGROUND_PG_TEST_URL=postgresql://postgres@127.0.0.1:54329/pgb1 PYTHONPATH=src <python> docs/design/proto-comparison-2026-10-19/m8rb1a/claim-readback/tools/mutate_claim_readback.py
+nothing changed
+    SQLite   tests/test_billing_safety_rb1a.py: none failed (76 passed)
+    Postgres tests/test_subscription_billing_postgres.py: none failed (20 passed)
+K1 SQLite first reservation: the row is read back after the insert
+    SQLite   tests/test_billing_safety_rb1a.py: 2 failed: test_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[first delivery], test_a_worker_held_up_after_its_claim_cannot_finish_an_event_another_worker_took[first delivery]
+    Postgres tests/test_subscription_billing_postgres.py: none failed (20 passed)
+K2 SQLite retry of a failed event: the row is read back after the claim
+    SQLite   tests/test_billing_safety_rb1a.py: 2 failed: test_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[redelivery of a failed event], test_a_worker_held_up_after_its_claim_cannot_finish_an_event_another_worker_took[redelivery of a failed event]
+    Postgres tests/test_subscription_billing_postgres.py: none failed (20 passed)
+K3 SQLite takeover: the row is read back after the claim
+    SQLite   tests/test_billing_safety_rb1a.py: 4 failed: test_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[reclaim pass], test_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[redelivery of an abandoned event], test_a_worker_held_up_after_its_claim_cannot_finish_an_event_another_worker_took[reclaim pass], test_a_worker_held_up_after_its_claim_cannot_finish_an_event_another_worker_took[redelivery of an abandoned event]
+    Postgres tests/test_subscription_billing_postgres.py: none failed (20 passed)
+K4 SQLite fill_references: gives back the row as it is by then
+    SQLite   tests/test_billing_safety_rb1a.py: 2 failed: test_a_worker_held_up_after_its_claim_cannot_finish_an_event_another_worker_took[redelivery of a failed event], test_filling_the_references_keeps_the_callers_own_claim
+    Postgres tests/test_subscription_billing_postgres.py: none failed (20 passed)
+K5 SQLite fill_references: gives back the identifiers the delivery brought, not the row's
+    SQLite   tests/test_billing_safety_rb1a.py: 1 failed: test_filling_the_references_keeps_the_callers_own_claim
+    Postgres tests/test_subscription_billing_postgres.py: none failed (20 passed)
+K6 Postgres first reservation: the row is read back after the insert
+    SQLite   tests/test_billing_safety_rb1a.py: none failed (76 passed)
+    Postgres tests/test_subscription_billing_postgres.py: 1 failed: test_rb1a_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[first delivery]
+K7 Postgres retry of a failed event: the row is read back after the claim
+    SQLite   tests/test_billing_safety_rb1a.py: none failed (76 passed)
+    Postgres tests/test_subscription_billing_postgres.py: 1 failed: test_rb1a_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[retry of a failed event]
+K8 Postgres takeover: the row is read back after the claim
+    SQLite   tests/test_billing_safety_rb1a.py: none failed (76 passed)
+    Postgres tests/test_subscription_billing_postgres.py: 1 failed: test_rb1a_a_claimer_held_up_after_its_claim_holds_the_attempt_it_wrote[takeover]
+K9 Postgres fill_references: gives back the row as it is by then
+    SQLite   tests/test_billing_safety_rb1a.py: none failed (76 passed)
+    Postgres tests/test_subscription_billing_postgres.py: 3 failed: test_rb1a_a_redelivery_held_up_before_its_references_cannot_finish_an_event_another_took[abandoned], test_rb1a_a_redelivery_held_up_before_its_references_cannot_finish_an_event_another_took[failed], test_rb1a_filling_the_references_keeps_the_callers_own_claim
+K10 Postgres fill_references: gives back the identifiers the delivery brought, not the row's
+    SQLite   tests/test_billing_safety_rb1a.py: none failed (76 passed)
+    Postgres tests/test_subscription_billing_postgres.py: 1 failed: test_rb1a_filling_the_references_keeps_the_callers_own_claim
+every file written back; git status of src/: clean
+
+# The mutation check of the lease recheck, run again on the same commit at 16:10 IST (the tool of ../lease-recheck/tools/)
+$ PLAYGROUND_PG_TEST_URL=postgresql://postgres@127.0.0.1:54329/pgb1 PYTHONPATH=src <python> docs/design/proto-comparison-2026-10-19/m8rb1a/lease-recheck/tools/mutate_lease_recheck.py
+nothing changed
+    SQLite   tests/test_billing_safety_rb1a.py: none failed (76 passed)
+    Postgres tests/test_subscription_billing_postgres.py: none failed (20 passed)
+L1 SQLite takeover: no lease condition
+    SQLite   tests/test_billing_safety_rb1a.py: 10 failed: test_a_claim_renewed_after_the_scan_is_not_taken_over, test_a_reclaim_pass_leaves_an_event_whose_lease_was_renewed_after_it_listed_it, test_a_redelivery_does_not_take_over_a_claim_renewed_after_it_read_the_row, test_claiming_an_abandoned_event_is_one_compare_and_set, test_the_takeover_and_the_list_agree_on_when_a_lease_has_run_out, test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written[2026-12-04T10:30:00+00:00], test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written[2026-12-04T10:30:00.250000+00:00], test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written[2026-12-04T10:30:00Z], test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written[2026-12-04T10:30:00], test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written[2026-12-04T16:00:00+05:30]
+    Postgres tests/test_subscription_billing_postgres.py: none failed (20 passed)
+L2 SQLite takeover: the lease compared as text, not as a time
+    SQLite   tests/test_billing_safety_rb1a.py: 5 failed: test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written[2026-12-04T10:30:00+00:00], test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written[2026-12-04T10:30:00.250000+00:00], test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written[2026-12-04T10:30:00Z], test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written[2026-12-04T10:30:00], test_the_takeover_reads_the_stored_lease_as_a_time_however_it_was_written[2026-12-04T16:00:00+05:30]
+    Postgres tests/test_subscription_billing_postgres.py: none failed (20 passed)
+L3 Postgres takeover: no lease condition
+    SQLite   tests/test_billing_safety_rb1a.py: none failed (76 passed)
+    Postgres tests/test_subscription_billing_postgres.py: 3 failed: test_rb1a_a_claim_renewed_after_the_scan_is_not_taken_over, test_rb1a_a_reclaim_pass_leaves_an_event_whose_lease_was_renewed_after_it_listed_it, test_rb1a_a_redelivery_takes_an_expired_claim_and_not_one_renewed_after_it_read_the_row
+L4 reclaim pass: the takeover is given 'now', not the scan's limit
+    SQLite   tests/test_billing_safety_rb1a.py: 1 failed: test_a_reclaim_pass_leaves_an_event_whose_lease_was_renewed_after_it_listed_it
+    Postgres tests/test_subscription_billing_postgres.py: 1 failed: test_rb1a_a_reclaim_pass_leaves_an_event_whose_lease_was_renewed_after_it_listed_it
+L5 SQLite redelivery: the takeover is given 'now', not the limit it read by
+    SQLite   tests/test_billing_safety_rb1a.py: 1 failed: test_a_redelivery_does_not_take_over_a_claim_renewed_after_it_read_the_row
+    Postgres tests/test_subscription_billing_postgres.py: none failed (20 passed)
+L6 Postgres redelivery: the takeover is given 'now', not the limit it read by
+    SQLite   tests/test_billing_safety_rb1a.py: none failed (76 passed)
+    Postgres tests/test_subscription_billing_postgres.py: 1 failed: test_rb1a_a_redelivery_takes_an_expired_claim_and_not_one_renewed_after_it_read_the_row
+every file written back; git status of src/: clean

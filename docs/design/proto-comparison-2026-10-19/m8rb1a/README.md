@@ -13,6 +13,7 @@ There are no screenshots: this batch changes no page. The evidence is a read-bac
 | `unspaced-runs/diff-run1-d4fc43b.json`, `diff-run2-d4fc43b.json` | the same comparison from two runs of the tool *without* the spacing, each reporting two rows whose body differs and no recorded field does |
 | `determinism/` | **follow-up of 2026-12-02** (branch `pg-m8rb1a-determinism`, tests and tooling only): the two determinism observations O2 and O3 — its own README; from 2026-12-04 also `determinism/readback-clock/`, the read-back's reference instant |
 | `lease-recheck/` | **2026-12-04, source**: the lease is rechecked when an abandoned event is taken over — the defect, the correction, the tests, the Postgres run and the mutation check |
+| `claim-readback/` | **2026-12-04, source, at the owner's direction**: a claimer is given the attempt its own statement wrote — the defect, the correction, the tests before and after, the Postgres run and the mutation check |
 
 Both read-backs are served by the application's own test client from a throwaway local database. No provider call is made and no hosted environment is read.
 
@@ -46,3 +47,7 @@ Not changed here: `readback_m8.py` itself, and the pages' ordering. Whether the 
 ## After the review of 2026-12-04
 
 The two read-backs in this folder cannot be reproduced with today's `readback_m8.py`, by design: they were made before 05:30 IST with the states dated from the UTC day, and the tool now dates them the application's way (`determinism/readback-clock/README.md`). The comparison is repeated with the corrected tool, both sides as of one recorded instant: `determinism/readback-clock/diff-baseline-5385030-vs-1235344-as-of-the-same-instant.json` — 362 rows identical, 0 changed.
+
+## After the owner's direction of 2026-12-04
+
+The gap that `lease-recheck/README.md` reported as found and not changed — a claimer learning its attempt from a second read of the row — is corrected in `a03b257`: `claim-readback/README.md`. The candidate's pages are unchanged by it: read as of the same recorded instant, every row is the one of `determinism/readback-clock/readback-asof-2026-12-04T1200-1235344/` (`M8-Rb1a.md` §6.4, row R6).
