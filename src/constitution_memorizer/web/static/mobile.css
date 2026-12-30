@@ -2286,6 +2286,10 @@
     margin-top: 13px;
   }
 
+  .bare-line + .bare-line.is-clause-number {
+    margin-top: 28px;
+  }
+
   .bare-line-mark {
     min-width: 24px;
     flex: 0 0 auto;
