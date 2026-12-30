@@ -683,6 +683,7 @@
      app.js already bound to them survive. */
 
   var CLAUSE_MARKER = /^\s*(\((?:\d{1,3}[A-Za-z]?|[A-Za-z]{1,4})\))\s+/;
+  var NUMBERED_CLAUSE_MARKER = /^\s*(\(\d{1,3}[A-Za-z]?\))\s+/;
 
   function splitIntoLines(root) {
     var lines = [[]];
@@ -714,10 +715,19 @@
       var first = nodes[0];
       var match =
         first && first.nodeType === 3 ? first.nodeValue.match(CLAUSE_MARKER) : null;
+      var numbered =
+        first && first.nodeType === 3
+          ? first.nodeValue.match(NUMBERED_CLAUSE_MARKER)
+          : null;
       var row = document.createElement("span");
       // A hard break inside one clause continues the body column; only a real
       // marker starts a new clause, and only those get the clause gap.
-      row.className = match ? "bare-line" : "bare-line is-continuation";
+      // Numbered (1)/(2) get extra separation from lettered (a)/(b) rows.
+      row.className = match
+        ? numbered
+          ? "bare-line is-clause-number"
+          : "bare-line"
+        : "bare-line is-continuation";
 
       var mark = document.createElement("span");
       mark.className = "bare-line-mark";

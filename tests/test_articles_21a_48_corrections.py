@@ -244,7 +244,7 @@ def test_corrections_file_covers_21a_48_keys():
         assert key in arts, key
     assert arts["article-32a"].get("status") == "omitted"
     assert arts["article-32a"].get("create") is True
-    assert arts["article-31a"].get("prefer_article_unit") is True
+    assert not arts["article-31a"].get("prefer_article_unit")
     assert arts["article-33"].get("prefer_article_unit") is True
     assert arts["article-26"].get("prefer_article_unit") is True
 
@@ -272,7 +272,8 @@ def test_apply_restores_21a_48_on_synthetic_doc():
     body_31a = arts["31A"].body_text or ""
     assert body_31a.startswith("(1) Notwithstanding anything contained in article 13")
     assert "(a) the acquisition by the State" in body_31a
-    assert arts["31A"].prefer_article_unit is True
+    assert "\n\n(2) In this article" in body_31a
+    assert arts["31A"].prefer_article_unit is not True
 
     assert not (arts["31B"].body_text or "").rstrip().endswith("]")
 
@@ -314,6 +315,13 @@ def test_learning_units_from_synthetic_doc():
     assert "article-22-clause-7" in ids_22
     assert "article-26" in {u.id for u in by_art["26"]}
     assert "article-30-clause-1a" in {u.id for u in by_art["30"]}
+    ids_31a = {u.id for u in by_art["31A"]}
+    assert "article-31a-clause-1" in ids_31a
+    assert "article-31a-clause-2" in ids_31a
+    clause_31a = [u for u in by_art["31A"] if u.type.value == "CLAUSE"]
+    assert [u.display_title for u in clause_31a] == ["Article 31A(1)", "Article 31A(2)"]
+    joined_31a = "\n\n".join(u.text for u in clause_31a)
+    assert "\n\n(2) In this article" in joined_31a
     assert "article-32a" in {u.id for u in by_art["32A"]}
     texts_43 = " ".join(u.text for u in by_art["43"])
     assert "43A" not in texts_43
@@ -338,6 +346,10 @@ def test_committed_learning_units_cover_21a_48():
     assert "article-22-clause-1" in ids_22
     assert "article-22-clause-7" in ids_22
     assert "article-30-clause-1a" in {u["id"] for u in by_art["30"]}
+    ids_31a = {u["id"] for u in by_art.get("31A", [])}
+    assert "article-31a-clause-1" in ids_31a
+    assert "article-31a-clause-2" in ids_31a
+    assert "article-31a" not in ids_31a
     assert "article-32a" in {u["id"] for u in by_art["32A"]}
     texts_32 = " ".join(u["text"] for u in by_art["32"])
     assert "32A" not in texts_32
@@ -346,3 +358,25 @@ def test_committed_learning_units_cover_21a_48():
     texts_38 = " ".join(u["text"] for u in by_art["38"])
     assert "1 [(" not in texts_38
     assert "(2) The State shall, in particular, strive to minimise" in texts_38
+
+
+def test_browse_article_31a_separates_clauses(tmp_path: Path):
+    from fastapi.testclient import TestClient
+
+    from constitution_memorizer.web.app import create_app
+
+    if not UNITS.exists():
+        pytest.skip("learning_units.json missing")
+    app = create_app(
+        units_path=UNITS,
+        db_path=tmp_path / "progress.db",
+    )
+    client = TestClient(app)
+    html = client.get("/browse/article/31A").text
+    assert "Article 31A(1)" in html
+    assert "Article 31A(2)" in html
+    assert "\n\n(2) In this article" in html
+    js = (ROOT / "src/constitution_memorizer/web/static/mobile.js").read_text()
+    assert "is-clause-number" in js
+    css = (ROOT / "src/constitution_memorizer/web/static/mobile.css").read_text()
+    assert ".bare-line + .bare-line.is-clause-number" in css
